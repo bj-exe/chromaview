@@ -203,7 +203,8 @@
           <h1 id="h-pick">Find your <em>color.</em></h1>
           <p class="sub">Start with a feeling, find a color that fits.</p>
         </div>
-        <div class="head-action">
+        <div class="head-action pick-actions">
+          <a class="btn" href="#/compare">Compare colors on photos</a>
           <button class="btn primary" type="button" data-act="make-palette">Make a palette <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button>
         </div>
       </header>
@@ -217,7 +218,7 @@
           <div class="pick-body">
             <div class="wheel-col">
               <div class="wheel-wrap">
-                <canvas id="wheel" tabindex="0" role="application" aria-label="Color wheel. Arrow left and right change hue, arrow up and down change saturation."></canvas>
+                <div id="wheel" tabindex="0" role="application" aria-label="Color wheel. Arrow left and right change hue, arrow up and down change saturation."><span id="wheelMarker" aria-hidden="true"></span></div>
               </div>
               <label class="bright"><span>Brightness</span>
                 <input type="range" id="bright" min="0" max="100" value="50" aria-label="Brightness">
@@ -255,7 +256,7 @@
             <input type="file" id="imgFile" accept="image/*" hidden>
             <button type="button" class="row-btn" id="imgBtn">
               <svg class="ic lg" aria-hidden="true"><use href="#i-image"/></svg>
-              <span><strong>Pick from an image</strong><small>Upload a photo, then tap it to sample a pixel</small></span>
+              <span><strong>Pick from an image</strong><small>Extract a palette or tap the image to pick a color</small></span>
               <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg>
             </button>
             <p class="err" id="imgErr" role="alert" hidden></p>
@@ -263,6 +264,15 @@
               <canvas id="imgCanvas" aria-label="Your image. Tap to sample a color."></canvas>
               <div class="stage-row"><span class="muted">Tap or drag on the image to sample a color.</span>
                 <button type="button" class="btn ghost sm" id="imgClear"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg>Remove image</button></div>
+              <section class="photo-palette" aria-labelledby="t-photo-palette">
+                <h3 id="t-photo-palette">Photo palette</h3>
+                <p class="muted tiny" id="photoPaletteHint"></p>
+                <div class="preview-swatches" id="photoSwatches" role="group" aria-label="Photo colors to keep"></div>
+                <div class="photo-actions" id="photoPaletteActions" hidden>
+                  <button class="btn sm" type="button" id="photoTry">Try other colors</button>
+                  <button class="btn primary sm" type="button" id="photoUse">Use photo palette</button>
+                </div>
+              </section>
             </div>
           </div>
         </section>
@@ -280,6 +290,7 @@
               <div><h2 class="serif" id="t-make">Make it a palette</h2><p class="muted" id="makeSub">Build a balanced set around #4B2E83.</p></div>
             </div>
             <div class="make-row">
+              <label class="harmony-field">Harmony <select data-harmony-picker></select></label>
               <div class="stepper" role="group" aria-label="Number of colors">
                 <button type="button" class="icon-btn round" id="cntDown" aria-label="Fewer colors"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button>
                 <output id="cntVal" aria-live="polite">5</output>
@@ -301,7 +312,8 @@
           <label class="sr" for="bIn">Color to add</label>
           <input id="bIn" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type hex or rgb, e.g. #FF909E or 255, 144, 158" aria-describedby="bErr">
           <button class="btn primary" type="submit"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Add color</button>
-          <button class="btn" type="button" id="bPicked"><svg class="ic" aria-hidden="true"><use href="#i-pick"/></svg><span>Add picked color</span></button>
+          <button class="btn" type="button" id="bPicked"><span class="picked-swatch" id="bPickedSwatch" aria-hidden="true"></span><span>Add picked color <span class="mono" id="bPickedHex">#4B2E83</span></span></button>
+          <button class="btn" type="button" id="bChoose" aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-pick"/></svg>Choose color</button>
         </form>
         <p class="err" id="bErr" role="alert" hidden></p>
         <div class="build-row" id="bRow" role="list" aria-label="Colors you added"></div>
@@ -326,7 +338,8 @@
           <h1 id="h-palette">A palette with <em>feeling.</em></h1>
           <p class="sub">Lock a color to keep it, then find a fresh combination.</p>
         </div>
-        <div class="head-action">
+        <div class="head-action palette-gen-controls">
+          <label class="harmony-field">Harmony <select data-harmony-picker></select></label>
           <button class="btn primary" type="button" id="genBtn"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>Generate again <kbd id="genKey">Space</kbd></button>
         </div>
       </header>
@@ -366,11 +379,109 @@
           <h1 id="h-saved">Colors worth <em>keeping.</em></h1>
           <p class="sub">Your palettes, saved right here on this device.</p>
         </div>
-        <div class="head-action">
+        <div class="head-action saved-actions">
           <button class="btn primary" type="button" id="newPalBtn"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>New palette</button>
+          <button class="btn" type="button" id="importPalBtn">Import palette</button>
+          <input id="importPalFile" type="file" accept=".json,application/json" hidden>
         </div>
       </header>
+      <p class="err" id="importPalError" role="alert" hidden></p>
       <div id="savedGrid"></div>
+    </section>
+
+    <section class="view" id="view-share" hidden aria-labelledby="h-share">
+      <header class="page-head">
+        <div><h1 id="h-share">Shared palette</h1></div>
+      </header>
+      <section class="card" id="sharedPalette" aria-labelledby="sharedName" hidden>
+        <div class="card-head"><h2 id="sharedName"></h2></div>
+        <div class="preview-swatches" id="sharedSwatches"></div>
+        <div class="dlg-actions">
+          <button class="btn primary" type="button" id="saveSharedPalette"><svg class="ic" aria-hidden="true"><use href="#i-save"/></svg><span>Save a copy</span></button>
+          <a class="btn" id="viewSharedSaved" href="#/saved">View Saved</a>
+        </div>
+      </section>
+      <p class="notice" id="invalidShare" role="status" hidden>This palette link is invalid or incomplete. Ask the sender for a new link.</p>
+    </section>
+
+    <section class="view" id="view-compare" hidden aria-labelledby="h-compare">
+      <header class="page-head">
+        <div><h1 id="h-compare">Color comparisons</h1></div>
+        <div class="head-action"><a class="btn ghost" href="#/pick">Back to Pick</a></div>
+      </header>
+      <div class="comparison-modes" role="group" aria-label="Comparison type">
+        <button class="btn" type="button" data-comparison-mode="personal" aria-pressed="true">Personal color</button>
+        <button class="btn" type="button" data-comparison-mode="fabric" aria-pressed="false">Fabric pairing</button>
+      </div>
+      <section class="card comparison-card" aria-label="Photo comparison">
+        <div class="comparison-upload">
+          <div>
+            <input type="file" id="comparisonFile" accept="image/*" hidden>
+            <button class="btn" type="button" id="comparisonUpload">Upload a selfie</button>
+            <button class="btn ghost" type="button" id="comparisonRemove" hidden>Remove photo</button>
+          </div>
+          <p class="muted tiny" id="comparisonInstructions"></p>
+          <p class="muted tiny">Photos stay on this device.</p>
+          <p class="err" id="comparisonError" role="alert" hidden></p>
+        </div>
+        <div id="comparisonWorkspace" hidden>
+          <div class="comparison-settings" id="drapeSettings">
+            <label for="drapeHeight">Drape height</label>
+            <input type="range" id="drapeHeight" min="10" max="60" value="32" aria-describedby="drapeHint">
+            <p class="muted tiny" id="drapeHint">Move the top of the drape just below your chin.</p>
+          </div>
+          <div class="comparison-settings" id="fabricSettings" hidden>
+            <label class="comparison-field">Accent colors from <select id="fabricSource"></select></label>
+            <div class="comparison-grid fabric-colors">
+              <div class="fabric-color">
+                <label for="fabricLeft">Left accent</label>
+                <div><input type="color" id="fabricLeft" value="#b55c3b"><span class="mono" id="fabricLeftHex">#B55C3B</span></div>
+                <select id="fabricLeftSwatch" aria-label="Left palette swatch" hidden></select>
+              </div>
+              <div class="fabric-color">
+                <label for="fabricRight">Right accent</label>
+                <div><input type="color" id="fabricRight" value="#702b49"><span class="mono" id="fabricRightHex">#702B49</span></div>
+                <select id="fabricRightSwatch" aria-label="Right palette swatch" hidden></select>
+              </div>
+            </div>
+          </div>
+          <p class="muted tiny" id="drapeRound" aria-live="polite"></p>
+          <div class="comparison-grid" id="comparisonPreviews">
+            <figure class="comparison-option">
+              <div class="comparison-frame"><img alt="Left reference photo"><span class="comparison-drape" aria-hidden="true"></span></div>
+              <figcaption></figcaption>
+            </figure>
+            <figure class="comparison-option">
+              <div class="comparison-frame"><img alt="Right reference photo"><span class="comparison-drape" aria-hidden="true"></span></div>
+              <figcaption></figcaption>
+            </figure>
+          </div>
+          <div class="comparison-actions" id="drapeActions">
+            <button class="btn primary" type="button" data-drape-choice="0">Choose left</button>
+            <button class="btn primary" type="button" data-drape-choice="1">Choose right</button>
+            <button class="btn" type="button" data-drape-choice="skip">No preference</button>
+            <button class="btn ghost" type="button" id="drapePrevious">Previous</button>
+          </div>
+          <div class="comparison-actions" id="fabricActions" hidden>
+            <button class="btn primary" type="button" id="saveFabricPair">Save accent palette</button>
+          </div>
+          <section class="comparison-results" id="drapeResults" aria-labelledby="drapeResultTitle" hidden>
+            <h2 id="drapeResultTitle" tabindex="-1"></h2>
+            <p class="muted tiny drape-tie-note" id="drapeTieNote" hidden></p>
+            <ul class="drape-summary" id="drapeSummary"></ul>
+            <details class="drape-review">
+              <summary>Review your choices</summary>
+              <ol id="drapeReviewList"></ol>
+            </details>
+            <div class="preview-swatches" id="drapeResultColors"></div>
+            <div class="comparison-actions">
+              <button class="btn primary" type="button" id="saveDrapeMatch" hidden>Save suggested palette</button>
+              <button class="btn" type="button" id="saveDrapeChoices" hidden>Save chosen colors</button>
+              <button class="btn ghost" type="button" id="drapeRestart">Start over</button>
+            </div>
+          </section>
+        </div>
+      </section>
     </section>
 
     <!-- CHECK -->
@@ -387,15 +498,12 @@
       </header>
 
       <section class="card" aria-label="Colors in this check">
-        <div class="check-top">
-          <div class="grow">
-            <p class="eyebrow tight">Colors in this check</p>
-            <div class="color-chips" id="chkChips"></div>
-          </div>
-          <div class="check-actions">
-            <button class="btn" type="button" id="usePalBtn" aria-haspopup="true">Use a saved palette <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button>
-            <button class="btn ghost" type="button" id="chkReset"><svg class="ic" aria-hidden="true"><use href="#i-reset"/></svg>Reset</button>
-          </div>
+        <p class="eyebrow tight">Colors in this check</p>
+        <div class="color-chips" id="chkChips"></div>
+        <div class="check-actions">
+          <button class="btn" type="button" id="chkSave"><svg class="ic" aria-hidden="true"><use href="#i-save"/></svg><span id="chkSaveLabel">Save as new palette</span></button>
+          <button class="btn" type="button" id="usePalBtn" aria-haspopup="true">Use a saved palette <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <button class="btn ghost" type="button" id="chkReset"><svg class="ic" aria-hidden="true"><use href="#i-reset"/></svg>Reset</button>
         </div>
         <form class="add-form" id="addForm" hidden novalidate>
           <label for="chkIn" class="sr">Color to add</label>
@@ -406,6 +514,27 @@
         </form>
       </section>
 
+      <div class="check-sample">
+        <label for="checkSample">Preview text</label>
+        <input type="text" id="checkSample" placeholder="Type your own words" autocomplete="off">
+      </div>
+      <section class="card" id="layoutPreview" aria-labelledby="t-layout-preview" hidden>
+        <div class="card-head"><h2 id="t-layout-preview">Layout preview</h2></div>
+        <div class="layout-settings">
+          <label>Background <select id="layoutBackground"></select></label>
+          <label>Text <select id="layoutText"></select></label>
+          <label>Accent <select id="layoutAccent"></select></label>
+        </div>
+        <div class="layout-example" id="layoutExample" role="group" aria-label="Sample card">
+          <p id="layoutExampleText">A little color goes a long way.</p>
+          <div class="layout-example-actions">
+            <span class="layout-example-button">Get started</span>
+            <span class="layout-example-link">Learn more</span>
+          </div>
+        </div>
+        <p class="layout-contrast-label muted tiny">AA for normal text · 4.5:1 minimum</p>
+        <dl class="layout-contrast" id="layoutContrast" aria-live="polite"></dl>
+      </section>
       <div class="check-bar">
         <h2>Pairwise contrast</h2>
         <label class="switch"><input type="checkbox" id="onlyPass"><span class="track" aria-hidden="true"></span><span>Only passing (AA+)</span></label>
@@ -453,6 +582,38 @@
       <button class="btn primary" type="button" id="sView">View saved <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button>
       <button class="btn" type="button" id="sCheck">Check contrast</button>
       <button class="btn ghost" type="button" data-close>Keep editing</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="sheet small" id="shareLinkDlg" aria-labelledby="shareLinkTitle">
+  <div class="sheet-in">
+    <div class="grab" aria-hidden="true"></div>
+    <button class="icon-btn close" type="button" data-close aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+    <h2 class="serif big" id="shareLinkTitle">Share palette</h2>
+    <div class="share-link-field" id="shareLinkField" hidden>
+      <label for="shareLink">Palette link</label>
+      <input type="text" id="shareLink" readonly>
+      <p class="muted tiny" id="shareLinkStatus" role="status"></p>
+    </div>
+    <p class="muted" id="shareLinkLocal" hidden>This copy is open as a local file. You can preview the palette here. To send a link that works on another device, open the hosted ChromaView app.</p>
+    <div class="dlg-actions">
+      <button class="btn primary" type="button" id="copyShareUrl">Copy link</button>
+      <a class="btn" id="previewShareLink" data-close href="#/saved">Preview palette</a>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="sheet small" id="importPalDlg" aria-labelledby="importPalTitle">
+  <div class="sheet-in">
+    <div class="grab" aria-hidden="true"></div>
+    <button class="icon-btn close" type="button" data-close aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+    <h2 class="serif big" id="importPalTitle">Import palette</h2>
+    <p class="muted" id="importPalName"></p>
+    <div class="preview-swatches" id="importPalSwatches"></div>
+    <div class="dlg-actions">
+      <button class="btn primary" type="button" id="saveImportedPalette">Save a copy</button>
+      <button class="btn ghost" type="button" data-close>Cancel</button>
     </div>
   </div>
 </dialog>

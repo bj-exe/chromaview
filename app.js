@@ -139,7 +139,7 @@ function uniqueNames(colors) {
 const KEY = "chromaview.v2";
 const MAX_HISTORY = 10;
 const defaults = () => ({
-  base: "#4B2E83", count: 5, palette: null, history: [], hIndex: -1, saved: [],
+  base: "#4B2E83", count: 5, harmony: "auto", palette: null, history: [], hIndex: -1, saved: [],
   theme: "system", hintDismissed: false, checkColors: null, build: [],
 });
 let S = defaults();
@@ -156,6 +156,7 @@ function loadState() {
       if (!parseColor(S.base)) S.base = d.base;
       S.base = parseColor(S.base);
       S.count = clamp(parseInt(S.count, 10) || 5, 2, 10);
+      if (!harmonies.has(S.harmony)) S.harmony = d.harmony;
       if (!(S.palette && validColors(S.palette.colors, 1) && Array.isArray(S.palette.locks))) { S.palette = null; S.history = []; S.hIndex = -1; }
       if (!Array.isArray(S.history)) { S.history = []; S.hIndex = -1; }
       S.history = S.history.filter((h) => validColors(h.colors, 1));
@@ -199,14 +200,20 @@ function toast(msg, { action, onAction, ms = 2400 } = {}) {
   while (box.children.length > 3) box.firstChild.remove();
   setTimeout(() => el.remove(), ms);
 }
-async function copyText(t) {
+async function copyText(t, visibleField) {
   try { await navigator.clipboard.writeText(t); return true; } catch {
+    const input = visibleField ?? document.createElement("textarea");
+    if (!visibleField) {
+      input.value = t; input.readOnly = true;
+      input.style.cssText = "position:fixed;opacity:0;top:0";
+      document.body.appendChild(input);
+    }
     try {
-      const ta = document.createElement("textarea");
-      ta.value = t; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;opacity:0;top:0";
-      document.body.appendChild(ta); ta.select();
-      const ok = document.execCommand("copy"); ta.remove(); return ok;
+      if (input.value !== t) return false;
+      input.select();
+      return document.execCommand("copy");
     } catch { return false; }
+    finally { if (!visibleField) input.remove(); }
   }
 }
 async function doCopy(text, el, label) {
@@ -225,6 +232,11 @@ const TABS = [
   { id: "saved", label: "Saved", icon: "bookmark", title: "Saved Palettes · ChromaView" },
   { id: "check", label: "Check", icon: "contrast", title: "Contrast Check · ChromaView" },
 ];
+const viewTitles = new Map([
+  ...TABS.map(tab => [tab.id, tab.title]),
+  ["share", "Shared Palette · ChromaView"],
+  ["compare", "Color Comparisons · ChromaView"],
+]);
 let view = "home";
 
 function buildNav() {
@@ -233,7 +245,7 @@ function buildNav() {
 }
 function route() {
   const id = (location.hash.match(/^#\/(\w+)/) || [])[1];
-  show(TABS.some((t) => t.id === id) ? id : "home");
+  show(viewTitles.has(id) ? id : "home");
 }
 function go(id) { if (location.hash === `#/${id}`) route(); else location.hash = `#/${id}`; }
 
@@ -243,12 +255,14 @@ function show(id) {
   if (id === "palette" && !S.palette) newPalette();
   $$(".view").forEach((v) => (v.hidden = v.id !== "view-" + id));
   $$("[data-tab]").forEach((a) => (a.dataset.tab === id ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
-  document.title = TABS.find((t) => t.id === id).title;
-  $("#statusbar").hidden = id === "home";
+  document.title = viewTitles.get(id);
+  $("#statusbar").hidden = id === "home" || id === "share" || id === "compare";
   if (id === "home") renderHome();
-  if (id === "pick") { syncWheelSize(); renderPick(); }
+  if (id === "pick") renderPick();
   if (id === "palette") renderPalette();
   if (id === "saved") renderSaved();
+  if (id === "share") renderSharedPalette();
+  if (id === "compare") renderComparison();
   if (id === "check") renderCheck();
   renderStrips();
   moveIndicator();
@@ -311,48 +325,15 @@ let pick = rgbToHsv(hexToRgb(S.base));
 const pickHex = () => { const { r, g, b } = hsvToRgb(pick); return toHex(r, g, b); };
 
 const wheel = $("#wheel");
-const wctx = wheel.getContext("2d");
-let wheelImg = null, wheelPx = 0;
+const wheelMarker = $("#wheelMarker");
 
-function syncWheelSize() {
-  const css = wheel.clientWidth;
-  if (!css) return;
-  const dpr = window.devicePixelRatio || 1;
-  const px = Math.round(css * dpr);
-  if (px === wheelPx) { drawWheel(); return; }
-  wheelPx = px; wheel.width = px; wheel.height = px;
-  const off = document.createElement("canvas"); off.width = off.height = px;
-  const c = off.getContext("2d");
-  const img = c.createImageData(px, px);
-  const R = px / 2;
-  for (let y = 0; y < px; y++) for (let x = 0; x < px; x++) {
-    const dx = x - R + 0.5, dy = y - R + 0.5, d = Math.hypot(dx, dy);
-    const i = (y * px + x) * 4;
-    if (d > R + 1) continue;
-    const hue = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
-    const { r, g, b } = hsvToRgb({ h: hue, s: Math.min(1, d / R), v: 1 });
-    img.data[i] = r; img.data[i + 1] = g; img.data[i + 2] = b;
-    img.data[i + 3] = clamp((R - d) * 255, 0, 255);
-  }
-  c.putImageData(img, 0, 0);
-  wheelImg = off;
-  drawWheel();
-}
-function drawWheel() {
-  if (!wheelImg) return;
-  const px = wheelPx, R = px / 2, dpr = px / (wheel.clientWidth || px);
-  wctx.clearRect(0, 0, px, px);
-  wctx.drawImage(wheelImg, 0, 0);
-  wctx.save();
-  wctx.globalAlpha = (1 - pick.v) * 0.5;
-  wctx.fillStyle = "#000";
-  wctx.beginPath(); wctx.arc(R, R, R - 0.5, 0, Math.PI * 2); wctx.fill();
-  wctx.restore();
+function drawWheel(hex) {
   const a = (pick.h * Math.PI) / 180;
-  const x = R + Math.cos(a) * pick.s * (R - 2), y = R + Math.sin(a) * pick.s * (R - 2);
-  wctx.beginPath(); wctx.arc(x, y, 11 * dpr, 0, Math.PI * 2);
-  wctx.fillStyle = pickHex(); wctx.fill();
-  wctx.lineWidth = 3.5 * dpr; wctx.strokeStyle = "#fff"; wctx.shadowColor = "rgba(0,0,0,.45)"; wctx.shadowBlur = 5 * dpr; wctx.stroke();
+  const radius = pick.s * 50;
+  wheel.style.setProperty("--wheel-shade", (1 - pick.v) * 0.5);
+  wheelMarker.style.left = `${50 + Math.cos(a) * radius}%`;
+  wheelMarker.style.top = `${50 + Math.sin(a) * radius}%`;
+  wheelMarker.style.background = hex;
 }
 function wheelFromEvent(e) {
   const r = wheel.getBoundingClientRect();
@@ -362,11 +343,12 @@ function wheelFromEvent(e) {
   pick.s = clamp(Math.hypot(dx, dy) / R, 0, 1);
   applyPick();
 }
-let wheelDrag = false;
-wheel.addEventListener("pointerdown", (e) => { wheelDrag = true; wheel.setPointerCapture(e.pointerId); wheelFromEvent(e); });
-wheel.addEventListener("pointermove", (e) => { if (wheelDrag) wheelFromEvent(e); });
-wheel.addEventListener("pointerup", () => (wheelDrag = false));
-wheel.addEventListener("pointercancel", () => (wheelDrag = false));
+wheel.addEventListener("pointerdown", (e) => {
+  if (!e.isPrimary || e.button !== 0) return;
+  wheel.setPointerCapture(e.pointerId);
+  wheelFromEvent(e);
+});
+wheel.addEventListener("pointermove", (e) => { if (wheel.hasPointerCapture(e.pointerId)) wheelFromEvent(e); });
 wheel.addEventListener("keydown", (e) => {
   const big = e.shiftKey ? 5 : 1;
   const k = e.key;
@@ -377,7 +359,6 @@ wheel.addEventListener("keydown", (e) => {
   else return;
   e.preventDefault(); applyPick();
 });
-new ResizeObserver(() => { if (view === "pick") syncWheelSize(); }).observe(wheel);
 
 $("#bright").addEventListener("input", (e) => { pick.v = clamp(e.target.value / 100, 0, 1); applyPick(); });
 
@@ -386,7 +367,7 @@ function setPickFromHex(hex) { pick = rgbToHsv(hexToRgb(hex)); applyPick(); }
 function applyPick(except) {
   const hex = pickHex();
   S.base = hex; persist();
-  drawWheel();
+  drawWheel(hex);
   const rgb = hexToRgb(hex), hsl = rgbToHsl(rgb);
   const rgbS = `${rgb.r}, ${rgb.g}, ${rgb.b}`;
   const hslS = `${Math.round(hsl.h)}°, ${Math.round(hsl.s * 100)}%, ${Math.round(hsl.l * 100)}%`;
@@ -402,6 +383,8 @@ function applyPick(except) {
   if (except !== "hex") $("#hexIn").value = hex;
   if (except !== "rgb") $("#rgbIn").value = rgbS;
   $("#makeSub").textContent = `Build a balanced set around ${hex}.`;
+  $("#bPickedSwatch").style.backgroundColor = hex;
+  $("#bPickedHex").textContent = hex;
   renderShades(hex);
   if (!S.palette) renderStrips();
 }
@@ -451,30 +434,45 @@ $("#cntUp").addEventListener("click", () => { S.count = Math.min(10, S.count + 1
 
 /* image picker */
 const imgFile = $("#imgFile"), imgCanvas = $("#imgCanvas"), imgCtx = imgCanvas.getContext("2d", { willReadFrequently: true });
+const photoSwatches = $("#photoSwatches");
 let imgEl = null, imgMark = null, imgDown = false;
+let imgRequest = 0;
+let photoCandidates = [], photoColors = [], photoOffset = 0;
+const keptPhotoColors = new Set();
 const imgErr = (msg) => { const e = $("#imgErr"); e.textContent = msg || ""; e.hidden = !msg; };
 $("#imgBtn").addEventListener("click", () => imgFile.click());
 imgFile.addEventListener("change", () => {
   const f = imgFile.files && imgFile.files[0];
   if (!f) return;
-  if (!/^image\//.test(f.type)) { imgErr("That file isn’t an image. Please choose a JPG, PNG, WebP or GIF."); imgFile.value = ""; return; }
+  const request = ++imgRequest;
+  imgFile.value = "";
+  if (f.type && !/^image\//.test(f.type)) { imgErr("That file isn’t an image. Please choose a JPG, PNG, WebP or GIF."); return; }
   const url = URL.createObjectURL(f);
   const im = new Image();
   im.onload = () => {
+    URL.revokeObjectURL(url);
+    if (request !== imgRequest) return;
     imgErr("");
     const scale = Math.min(1, 640 / Math.max(im.width, im.height));
     imgCanvas.width = Math.max(1, Math.round(im.width * scale));
     imgCanvas.height = Math.max(1, Math.round(im.height * scale));
     imgEl = im; imgMark = null; drawImg();
+    photoCandidates = extractPhotoColors(im);
+    photoColors = photoCandidates.slice(0, 5);
+    photoOffset = photoColors.length;
+    keptPhotoColors.clear();
+    renderPhotoPalette();
     $("#imgStage").hidden = false;
-    URL.revokeObjectURL(url);
-    toast("Image ready – tap it to pick a color");
   };
-  im.onerror = () => { URL.revokeObjectURL(url); imgErr("We couldn’t open that image. Try a different file."); };
+  im.onerror = () => {
+    URL.revokeObjectURL(url);
+    if (request === imgRequest) imgErr("We couldn’t open that image. Try a different file.");
+  };
   im.src = url;
 });
 function drawImg() {
   if (!imgEl) return;
+  imgCtx.clearRect(0, 0, imgCanvas.width, imgCanvas.height);
   imgCtx.drawImage(imgEl, 0, 0, imgCanvas.width, imgCanvas.height);
   if (imgMark) {
     const r = Math.max(8, imgCanvas.width / 50);
@@ -498,13 +496,122 @@ function sampleImg(e, announce) {
 imgCanvas.addEventListener("pointerdown", (e) => { imgDown = true; imgCanvas.setPointerCapture(e.pointerId); sampleImg(e, false); });
 imgCanvas.addEventListener("pointermove", (e) => { if (imgDown) sampleImg(e, false); });
 imgCanvas.addEventListener("pointerup", (e) => { if (imgDown) { imgDown = false; toast(`Picked from image: ${S.base}`); } });
-$("#imgClear").addEventListener("click", () => { imgEl = null; imgMark = null; imgFile.value = ""; $("#imgStage").hidden = true; imgErr(""); toast("Image removed"); });
+imgCanvas.addEventListener("pointercancel", () => { imgDown = false; });
+$("#imgClear").addEventListener("click", () => {
+  imgRequest++;
+  imgEl = null; imgMark = null; imgDown = false; imgFile.value = "";
+  photoCandidates = []; photoColors = []; keptPhotoColors.clear(); renderPhotoPalette();
+  $("#imgStage").hidden = true; imgErr(""); toast("Image removed");
+});
+
+function extractPhotoColors(image) {
+  const sample = document.createElement("canvas");
+  const scale = Math.min(1, 128 / Math.max(image.width, image.height));
+  sample.width = Math.max(1, Math.round(image.width * scale));
+  sample.height = Math.max(1, Math.round(image.height * scale));
+  const ctx = sample.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(image, 0, 0, sample.width, sample.height);
+  const pixels = ctx.getImageData(0, 0, sample.width, sample.height).data;
+  const bins = new Map();
+  for (let i = 0; i < pixels.length; i += 4) {
+    const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2], alpha = pixels[i + 3];
+    if (!alpha) continue;
+    // Group nearby pixels by the high four bits of each color channel.
+    const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+    let bin = bins.get(key);
+    if (!bin) { bin = { r: 0, g: 0, b: 0, weight: 0 }; bins.set(key, bin); }
+    bin.r += r * alpha; bin.g += g * alpha; bin.b += b * alpha;
+    bin.weight += alpha;
+  }
+  const ranked = [...bins.values()].sort((a, b) => b.weight - a.weight).map(bin => ({
+    r: Math.round(bin.r / bin.weight), g: Math.round(bin.g / bin.weight), b: Math.round(bin.b / bin.weight),
+  }));
+  const selected = [];
+  // Prefer visibly different colors, then allow closer shades from limited-color images.
+  for (const distance of [52, 25, 0]) {
+    for (const color of ranked) {
+      if (selected.every(other => (color.r - other.r) ** 2 + (color.g - other.g) ** 2 + (color.b - other.b) ** 2 > distance ** 2)) {
+        selected.push(color);
+        if (selected.length === 30) return selected.map(({ r, g, b }) => toHex(r, g, b));
+      }
+    }
+  }
+  return selected.map(({ r, g, b }) => toHex(r, g, b));
+}
+function updatePhotoTry() {
+  $("#photoTry").disabled = photoCandidates.length <= photoColors.length || photoColors.every(color => keptPhotoColors.has(color));
+}
+function renderPhotoPalette() {
+  const hint = $("#photoPaletteHint");
+  hint.textContent = photoCandidates.length > photoColors.length
+    ? "Tap a swatch to keep it when trying other colors."
+    : "Tap a swatch to lock it in your palette.";
+  if (!photoColors.length) hint.textContent = "No visible colors found in this image.";
+  $("#photoPaletteActions").hidden = !photoColors.length;
+  photoSwatches.innerHTML = photoColors.map(hex => `<button type="button" data-photo-keep="${hex}" class="preview-swatch" aria-label="Keep ${hex}" aria-pressed="${keptPhotoColors.has(hex)}" style="background:${hex};color:${pickText(hex)}">${ic("lock")}<span>${hex}</span></button>`).join("");
+  updatePhotoTry();
+}
+photoSwatches.addEventListener("click", (e) => {
+  const button = e.target.closest("[data-photo-keep]");
+  if (!button) return;
+  const hex = button.dataset.photoKeep;
+  if (!keptPhotoColors.delete(hex)) keptPhotoColors.add(hex);
+  button.setAttribute("aria-pressed", keptPhotoColors.has(hex));
+  updatePhotoTry();
+});
+$("#photoTry").addEventListener("click", () => {
+  const current = new Set(photoColors);
+  const alternatives = [...photoCandidates.slice(photoOffset), ...photoCandidates.slice(0, photoOffset)]
+    .filter(color => !current.has(color));
+  photoOffset = (photoOffset + photoColors.length) % photoCandidates.length;
+  photoColors = photoColors.map(color => keptPhotoColors.has(color) ? color : alternatives.shift() ?? color);
+  renderPhotoPalette();
+});
+$("#photoUse").addEventListener("click", () => {
+  if (!photoColors.length) return;
+  replacePalette(() => newPalette(photoColors, `${colorName(photoColors[0])} Photo Palette`, keptPhotoColors), "Photo palette ready");
+});
 
 /* ======================================================================
    PALETTE
    ====================================================================== */
-function generateColors(colors, locks) {
+const harmonies = new Map([
+  ["auto", { label: "Automatic" }],
+  ["monochromatic", { label: "Monochromatic", offsets: [0] }],
+  ["analogous", { label: "Analogous", offsets: [-30, 30, -15, 15, -25, 25, -10, 10, 0] }],
+  ["complementary", { label: "Complementary", offsets: [180, 0] }],
+  ["triadic", { label: "Triadic", offsets: [120, 240, 0] }],
+]);
+const harmonyPickers = $$("[data-harmony-picker]");
+harmonyPickers.forEach(select => {
+  select.innerHTML = [...harmonies].map(([value, { label }]) => `<option value="${value}">${label}</option>`).join("");
+  select.addEventListener("change", () => {
+    S.harmony = select.value;
+    harmonyPickers.forEach(picker => { picker.value = S.harmony; });
+    persist();
+  });
+});
+function generateColors(colors, locks, harmony = "auto") {
   const hsl = rgbToHsl(hexToRgb(colors[0]));
+  const offsets = harmonies.get(harmony)?.offsets;
+  if (offsets) {
+    const used = new Set(colors.filter((_, i) => i === 0 || locks[i]).map(parseColor));
+    return colors.map((color, i) => {
+      if (i === 0 || locks[i]) return color;
+      const hue = (hsl.h + offsets[(i - 1) % offsets.length] + 360) % 360;
+      const saturation = harmony === "monochromatic"
+        ? clamp(hsl.s * rand(0.75, 1.2), 0, 1)
+        : rand(0.35, 0.8);
+      let lightness = Math.round(255 * (i % 2 ? rand(0.52, 0.82) : rand(0.28, 0.55)));
+      let hex = hslToHex(hue, saturation, lightness / 255);
+      while (used.has(hex)) {
+        lightness = (lightness + 1) % 256;
+        hex = hslToHex(hue, saturation, lightness / 255);
+      }
+      used.add(hex);
+      return hex;
+    });
+  }
   const schemes = [[0, 30, -30, 60, -60, 90, -90, 120, -120], [0, 180, 150, 210, 30, -30], [0, 120, 240, 60, 180, 300], [0, 150, 210, 30, -30, 180], [0, 90, 180, 270, 45, 225]];
   const off = schemes[Math.floor(Math.random() * schemes.length)];
   let k = 1;
@@ -525,14 +632,16 @@ function pushHistory() {
   if (S.history.length > MAX_HISTORY) S.history.shift();
   S.hIndex = S.history.length - 1;
 }
-function newPalette(colorsFromSaved, name) {
-  const base = colorsFromSaved ? colorsFromSaved[0] : S.base;
+function newPalette(sourceColors, name, keptColors) {
+  const base = sourceColors ? sourceColors[0] : S.base;
   let colors, locks;
-  if (colorsFromSaved) { colors = [...colorsFromSaved]; locks = colors.map((_, i) => i === 0); }
-  else {
+  if (sourceColors) {
+    colors = [...sourceColors];
+    locks = colors.map((color, i) => i === 0 || Boolean(keptColors?.has(color)));
+  } else {
     const seed = Array(S.count).fill(base);
     locks = seed.map((_, i) => i === 0);
-    colors = generateColors(seed, locks);
+    colors = generateColors(seed, locks, S.harmony);
   }
   S.palette = { colors, locks, name: name || autoName(base) };
   S.history = []; S.hIndex = -1;
@@ -549,7 +658,7 @@ function replacePalette(fn, message) {
 function generateAgain() {
   const P = S.palette;
   if (!P || P.locks.every((l, i) => i === 0 || l)) return;
-  P.colors = generateColors(P.colors, P.locks);
+  P.colors = generateColors(P.colors, P.locks, S.harmony);
   pushHistory(); persist(); renderPalette(); renderStrips();
 }
 function applySnapshot(i) {
@@ -643,20 +752,33 @@ function openColorDialog(mode, initial) {
   $("#cEyebrow").textContent = edit ? "Fine-tune it" : "Build your own";
   $("#cTitle").textContent = edit ? "Edit color" : "Add a color";
   $("#cSubmit").textContent = edit ? "Save color" : "Add color";
+  $("#cUsePick").hidden = mode.type === "build";
   $("#cPickHex").textContent = S.base;
   const start = initial || S.base;
   $("#cText").value = start; cErr(""); syncColorUi(start);
   $("#colorDlg").showModal();
-  $("#cText").focus(); $("#cText").select();
+  if (mode.type === "build") {
+    $("#cNative").focus({ preventScroll: true });
+  } else {
+    $("#cText").focus(); $("#cText").select();
+  }
 }
 $("#cNative").addEventListener("input", (e) => { const hex = e.target.value.toUpperCase(); $("#cText").value = hex; cErr(""); syncColorUi(hex); });
 $("#cText").addEventListener("input", (e) => { const hex = parseColor(e.target.value); if (hex) { cErr(""); syncColorUi(hex); } });
 $("#cUsePick").addEventListener("click", () => { $("#cText").value = S.base; cErr(""); syncColorUi(S.base); });
 $("#colorForm").addEventListener("submit", (e) => {
   e.preventDefault();
-  const P = S.palette, v = $("#cText").value.trim(), hex = parseColor(v);
+  const v = $("#cText").value.trim(), hex = parseColor(v);
   if (!v) return cErr("Enter a color first, like #F4A259.");
   if (!hex) return cErr("That doesn’t look like a color. Try #F4A259, 244, 162, 89 or hsl(28, 89%, 64%).");
+  if (cMode.type === "build") {
+    const error = buildColorError(hex);
+    if (error) return cErr(error);
+    addBuild(hex);
+    $("#colorDlg").close();
+    return;
+  }
+  const P = S.palette;
   const others = P.colors.filter((_, i) => !(cMode.type === "edit" && i === cMode.index));
   if (others.includes(hex)) return cErr(`${hex} is already in this palette.`);
   if (cMode.type === "add") {
@@ -700,8 +822,8 @@ $("#hintOk").addEventListener("click", () => { S.hintDismissed = true; persist()
 $("#savePal").addEventListener("click", () => {
   const P = S.palette; if (!P) return;
   if (!isSaved()) {
-    S.saved.unshift({ id: Date.now().toString(36), name: P.name || autoName(P.colors[0]), colors: [...P.colors], created: Date.now() });
-    persist(); renderPalette();
+    savePaletteCopy(P.name || autoName(P.colors[0]), P.colors);
+    renderPalette();
   }
   $("#sName").textContent = `“${P.name}” · ${P.colors.length} colors`;
   $("#sStrip").dataset.n = P.colors.length;
@@ -767,6 +889,20 @@ document.addEventListener("keydown", (e) => {
    SAVED
    ====================================================================== */
 let editingId = null;
+function savePaletteCopy(name, colors) {
+  const created = Date.now();
+  const baseId = created.toString(36);
+  let id = baseId;
+  for (let suffix = 2; S.saved.some(entry => entry.id === id); suffix++) id = `${baseId}-${suffix}`;
+  const entry = { id, name, colors: [...colors], created };
+  S.saved.unshift(entry);
+  persist();
+  return entry;
+}
+function findSavedPaletteByColors(colors) {
+  const key = colors.join();
+  return S.saved.find(entry => entry.colors.map(parseColor).join() === key);
+}
 function renderSaved() {
   const box = $("#savedGrid");
   if (!S.saved.length) {
@@ -791,6 +927,7 @@ function renderSaved() {
       <div class="card-actions">
         <button class="btn primary sm" type="button" data-load="${e.id}">Load</button>
         <button class="btn sm" type="button" data-checkpal="${e.id}">Check</button>
+        <button class="btn sm" type="button" data-share="${e.id}">${ic("copy")}Copy share link</button>
         <button class="btn sm" type="button" data-edit="${e.id}">${ic("pencil")}Rename</button>
       </div></article>`;
   }).join("");
@@ -805,10 +942,11 @@ function commitRename(id, value, cancel) {
 }
 $("#savedGrid").addEventListener("click", (ev) => {
   const t = ev.target.closest("button"); if (!t) return;
-  const id = t.dataset.load || t.dataset.checkpal || t.dataset.edit || t.dataset.export || t.dataset.del;
+  const id = t.dataset.load || t.dataset.checkpal || t.dataset.share || t.dataset.edit || t.dataset.export || t.dataset.del;
   const e = S.saved.find((x) => x.id === id);
   if (t.dataset.load && e) replacePalette(() => newPalette(e.colors, e.name), `Loaded “${e.name}”`);
   else if (t.dataset.checkpal && e) { S.checkColors = [...e.colors]; persist(); go("check"); toast(`Checking “${e.name}”`); }
+  else if (t.dataset.share && e) openPaletteShare(e);
   else if (t.dataset.edit) { editingId = id; renderSaved(); }
   else if (t.dataset.export && e) exportPalette(e);
   else if (t.dataset.del && e) {
@@ -836,11 +974,481 @@ function exportPalette(e) {
   toast(`Exported “${e.name}”`);
 }
 
+const importPalFile = $("#importPalFile");
+const importPalError = $("#importPalError");
+const importPalDlg = $("#importPalDlg");
+let importFileRequest = 0;
+let importedPalette = null;
+
+$("#importPalBtn").addEventListener("click", () => {
+  importPalError.hidden = true;
+  importPalFile.click();
+});
+importPalFile.addEventListener("change", async () => {
+  const [file] = importPalFile.files;
+  importPalFile.value = "";
+  if (!file) return;
+  importPalError.hidden = true;
+  const request = ++importFileRequest;
+  let palette = null;
+  try {
+    palette = JSON.parse(await file.text());
+  } catch { /* Report an unreadable file below. */ }
+  if (request !== importFileRequest || view !== "saved") return;
+  const name = typeof palette?.name === "string" ? palette.name.trim() : "";
+  if (!name || !validColors(palette.colors)) {
+    importPalError.textContent = "Choose a ChromaView JSON file with a palette name and 1 to 10 valid colors.";
+    importPalError.hidden = false;
+    return;
+  }
+  const colors = palette.colors.map(parseColor);
+  importedPalette = { name: titleCase(name), colors };
+  $("#importPalName").textContent = importedPalette.name;
+  renderPreviewSwatches($("#importPalSwatches"), colors);
+  const save = $("#saveImportedPalette");
+  save.disabled = Boolean(findSavedPaletteByColors(colors));
+  save.textContent = save.disabled ? "Already saved" : "Save a copy";
+  if (!importPalDlg.open) importPalDlg.showModal();
+});
+$("#saveImportedPalette").addEventListener("click", () => {
+  if (!importPalDlg.open || !importedPalette || findSavedPaletteByColors(importedPalette.colors)) return;
+  const { name, colors } = importedPalette;
+  savePaletteCopy(name, colors);
+  importPalDlg.close();
+  renderSaved();
+  toast(`Saved “${name}” to Saved`);
+});
+
+function openPaletteShare(entry) {
+  const params = new URLSearchParams({
+    v: "1",
+    name: entry.name.trim().slice(0, 40) || "Untitled Palette",
+    colors: entry.colors.map(color => parseColor(color).slice(1)).join(","),
+  });
+  const url = new URL(location.href);
+  url.search = "";
+  url.hash = `/share?${params}`;
+  const canShare = /^https?:$/.test(url.protocol);
+  $("#shareLinkField").hidden = !canShare;
+  $("#shareLinkLocal").hidden = canShare;
+  $("#copyShareUrl").hidden = !canShare;
+  $("#shareLink").value = canShare ? url.href : "";
+  $("#shareLinkStatus").textContent = "";
+  $("#previewShareLink").href = url.href;
+  $("#shareLinkDlg").showModal();
+  if (canShare) copyShareUrl();
+}
+async function copyShareUrl() {
+  const field = $("#shareLink");
+  const link = field.value;
+  if (!link) return;
+  const copied = await copyText(link, field);
+  if (!$("#shareLinkDlg").open || field.value !== link) return;
+  $("#shareLinkStatus").textContent = copied
+    ? "Link copied. Paste it into a message or browser address bar."
+    : "Copy the selected link manually.";
+  if (!copied) { field.focus(); field.select(); }
+}
+$("#copyShareUrl").addEventListener("click", copyShareUrl);
+
+function readSharedPalette() {
+  const hash = location.hash;
+  if (!hash.startsWith("#/share?") || hash.length > 1000) return null;
+  const params = new URLSearchParams(hash.slice("#/share?".length));
+  const name = params.get("name")?.trim();
+  const colors = params.get("colors")?.split(",") ?? [];
+  if (params.get("v") !== "1" || !name || name.length > 40 || colors.length < 1 || colors.length > 10
+      || colors.some(color => !/^[0-9a-f]{6}$/i.test(color))) return null;
+  return { name, colors: colors.map(color => `#${color.toUpperCase()}`) };
+}
+
+function renderPreviewSwatches(container, colors) {
+  container.innerHTML = colors.map(hex => `<button type="button" class="preview-swatch" data-copy="${hex}" aria-label="Copy ${hex}" style="background:${hex};color:${pickText(hex)}">${hex}</button>`).join("");
+}
+function renderSharedPalette() {
+  const palette = readSharedPalette();
+  $("#sharedPalette").hidden = !palette;
+  $("#invalidShare").hidden = Boolean(palette);
+  if (!palette) return;
+  $("#sharedName").textContent = palette.name;
+  renderPreviewSwatches($("#sharedSwatches"), palette.colors);
+  const save = $("#saveSharedPalette");
+  save.disabled = Boolean(findSavedPaletteByColors(palette.colors));
+  $("span", save).textContent = save.disabled ? "Saved ✓" : "Save a copy";
+}
+$("#saveSharedPalette").addEventListener("click", () => {
+  const palette = readSharedPalette();
+  if (!palette || findSavedPaletteByColors(palette.colors)) return;
+  savePaletteCopy(palette.name, palette.colors);
+  renderSharedPalette();
+  $("#viewSharedSaved").focus();
+  toast(`Saved “${palette.name}” to Saved`);
+});
+
+/* ======================================================================
+   COLOR COMPARISONS
+   ====================================================================== */
+const drapeRounds = [
+  { prompt: "Warm or cool?", options: [["Cream", "#F0DEB8", "Warm"], ["Cool white", "#DEE4FA", "Cool"]] },
+  { prompt: "Muted or bright?", options: [["Dusty rose", "#B5879B", "Muted"], ["Bright pink", "#DE5998", "Bright"]] },
+  { prompt: "Light or deep?", options: [["Light blue", "#ABC8EC", "Light"], ["Deep blue", "#263C73", "Deep"]] },
+  { prompt: "Cool or warm?", options: [["Berry", "#AA577F", "Cool"], ["Terracotta", "#BD6E53", "Warm"]] },
+  { prompt: "Bright or muted?", options: [["Bright teal", "#159E97", "Bright"], ["Muted teal", "#66908A", "Muted"]] },
+  { prompt: "Deep or light?", options: [["Deep green", "#314E3D", "Deep"], ["Light green", "#B9D7AE", "Light"]] },
+];
+const seasonalPalettes = [
+  { name: "Spring", traits: ["Warm", "Bright", "Light"], colors: ["#FFF0CB", "#FFC38E", "#F67E65", "#A8C957", "#45BAAA", "#559EE4"] },
+  { name: "Summer", traits: ["Cool", "Muted", "Light"], colors: ["#EAE3EF", "#D1A9BE", "#A7B9DB", "#8696B2", "#779FA4", "#695873"] },
+  { name: "Autumn", traits: ["Warm", "Muted", "Deep"], colors: ["#E0C497", "#BD7D35", "#B45436", "#757947", "#365B50", "#64432E"] },
+  { name: "Winter", traits: ["Cool", "Bright", "Deep"], colors: ["#F1F5FF", "#E43E87", "#A2255C", "#005E56", "#2053BC", "#242642"] },
+];
+const drapeTiebreakers = [
+  { seasons: ["Spring", "Summer"], options: [["Apricot", "#FFC38E"], ["Dusty rose", "#D1A9BE"]] },
+  { seasons: ["Spring", "Autumn"], options: [["Bright coral", "#F67E65"], ["Warm brick", "#B45436"]] },
+  { seasons: ["Spring", "Winter"], options: [["Spring teal", "#45BAAA"], ["Deep emerald", "#005E56"]] },
+  { seasons: ["Summer", "Autumn"], options: [["Muted teal", "#779FA4"], ["Deep forest", "#365B50"]] },
+  { seasons: ["Summer", "Winter"], options: [["Dusty rose", "#D1A9BE"], ["Cool berry", "#A2255C"]] },
+  { seasons: ["Autumn", "Winter"], options: [["Warm brick", "#B45436"], ["Cool berry", "#A2255C"]] },
+];
+const comparisonState = {
+  personal: { photo: "", request: 0, height: 32, picks: [], tiebreakPicks: [] },
+  fabric: { photo: "", request: 0, source: "", colors: ["#B55C3B", "#702B49"] },
+};
+let comparisonMode = "personal";
+const comparisonCard = $(".comparison-card");
+const comparisonFile = $("#comparisonFile");
+const comparisonError = $("#comparisonError");
+const comparisonOptions = $$(".comparison-option");
+const fabricSource = $("#fabricSource");
+const fabricInputs = [$("#fabricLeft"), $("#fabricRight")];
+const fabricSwatches = [$("#fabricLeftSwatch"), $("#fabricRightSwatch")];
+const fabricHexLabels = [$("#fabricLeftHex"), $("#fabricRightHex")];
+
+function renderComparison() {
+  const personal = comparisonMode === "personal";
+  const state = comparisonState[comparisonMode];
+  comparisonCard.dataset.mode = comparisonMode;
+  $$("[data-comparison-mode]").forEach(button =>
+    button.setAttribute("aria-pressed", String(button.dataset.comparisonMode === comparisonMode)));
+  $("#comparisonUpload").textContent = state.photo ? "Change photo" : personal ? "Upload a selfie" : "Upload a fabric photo";
+  $("#comparisonInstructions").textContent = personal
+    ? "Use a front-facing photo in daylight with your shoulders visible."
+    : "Use a photo of the fabric you want to pair with an accent color.";
+  $("#comparisonRemove").hidden = !state.photo;
+  $("#comparisonWorkspace").hidden = !state.photo;
+  const progress = personal ? getDrapeProgress() : null;
+  const finished = personal && !progress.round;
+  $("#drapeSettings").hidden = !personal || finished;
+  $("#drapeActions").hidden = !personal || finished;
+  $("#drapeRound").hidden = !personal || finished;
+  $("#comparisonPreviews").hidden = finished;
+  $("#drapeResults").hidden = !finished;
+  $("#fabricSettings").hidden = personal;
+  $("#fabricActions").hidden = personal;
+  comparisonOptions.forEach((option, i) => {
+    const img = $("img", option);
+    if (state.photo && img.getAttribute("src") !== state.photo) img.src = state.photo;
+    if (!state.photo) img.removeAttribute("src");
+    img.alt = personal ? `Selfie for the ${i === 0 ? "left" : "right"} drape` : "Uploaded fabric";
+    $(".comparison-drape", option).hidden = !personal;
+  });
+  if (!state.photo) return;
+  if (!personal) {
+    renderFabricSources();
+    renderFabricColors();
+    return;
+  }
+  $("#drapeHeight").value = state.height;
+  comparisonCard.style.setProperty("--drape-height", `${state.height}%`);
+  if (finished) {
+    renderDrapeResults(progress);
+  } else {
+    const { round } = progress;
+    $("#drapeRound").textContent = round.seasons ? "Tiebreaker · Which color suits you better?"
+      : `Round ${state.picks.length + 1} of ${drapeRounds.length} · ${round.prompt}`;
+    $("#drapePrevious").disabled = !state.picks.length;
+    renderComparisonColors(round.options);
+  }
+}
+function renderComparisonColors(options) {
+  options.forEach(([name, hex], i) => {
+    const option = comparisonOptions[i];
+    option.style.setProperty("--comparison-color", hex);
+    option.style.setProperty("--comparison-ink", pickText(hex));
+    $("figcaption", option).textContent = `${name} · ${hex}`;
+  });
+}
+
+$$("[data-comparison-mode]").forEach(button => button.addEventListener("click", () => {
+  comparisonMode = button.dataset.comparisonMode;
+  comparisonError.hidden = true;
+  renderComparison();
+}));
+$("#comparisonUpload").addEventListener("click", () => comparisonFile.click());
+comparisonFile.addEventListener("change", () => {
+  const [file] = comparisonFile.files;
+  comparisonFile.value = "";
+  if (!file) return;
+  const mode = comparisonMode, state = comparisonState[mode];
+  const request = ++state.request;
+  comparisonError.hidden = true;
+  const showError = () => {
+    if (request !== state.request || mode !== comparisonMode || view !== "compare") return;
+    comparisonError.textContent = "Couldn’t open this image. Try a JPG, PNG, or WebP photo.";
+    comparisonError.hidden = false;
+  };
+  if (file.type && !file.type.startsWith("image/")) { showError(); return; }
+  const url = URL.createObjectURL(file);
+  const image = new Image();
+  image.onload = () => {
+    if (request !== state.request) { URL.revokeObjectURL(url); return; }
+    if (state.photo) URL.revokeObjectURL(state.photo);
+    state.photo = url;
+    if (mode === "personal") { resetDrapeChoices(); state.height = 32; }
+    if (mode === comparisonMode && view === "compare") renderComparison();
+  };
+  image.onerror = () => { URL.revokeObjectURL(url); showError(); };
+  image.src = url;
+});
+$("#comparisonRemove").addEventListener("click", () => {
+  const state = comparisonState[comparisonMode];
+  state.request++;
+  if (state.photo) URL.revokeObjectURL(state.photo);
+  state.photo = "";
+  if (comparisonMode === "personal") resetDrapeChoices();
+  comparisonError.hidden = true;
+  renderComparison();
+  $("#comparisonUpload").focus();
+});
+
+$("#drapeHeight").addEventListener("input", (e) => {
+  comparisonState.personal.height = Number(e.target.value);
+  comparisonCard.style.setProperty("--drape-height", `${e.target.value}%`);
+});
+$$("[data-drape-choice]").forEach(button => button.addEventListener("click", () => {
+  const state = comparisonState.personal;
+  const { round } = getDrapeProgress();
+  if (!round) return;
+  const choice = button.dataset.drapeChoice === "skip" ? null : Number(button.dataset.drapeChoice);
+  if (round.seasons) {
+    state.tiebreakPicks.push({ round, choice });
+  } else {
+    state.picks.push(choice === null ? null : round.options[choice]);
+  }
+  renderComparison();
+  if (!getDrapeProgress().round) $("#drapeResultTitle").focus();
+}));
+$("#drapePrevious").addEventListener("click", () => {
+  const state = comparisonState.personal;
+  if (state.tiebreakPicks.length) state.tiebreakPicks.pop();
+  else state.picks.pop();
+  renderComparison();
+});
+function resetDrapeChoices() {
+  comparisonState.personal.picks = [];
+  comparisonState.personal.tiebreakPicks = [];
+}
+$("#drapeRestart").addEventListener("click", () => {
+  resetDrapeChoices();
+  renderComparison();
+  $("[data-drape-choice]").focus();
+});
+
+function chosenDrapeColors() {
+  const { picks, tiebreakPicks } = comparisonState.personal;
+  const colors = picks.filter(Boolean).map(([, hex]) => hex);
+  for (const { round, choice } of tiebreakPicks) {
+    if (choice !== null) colors.push(round.options[choice][1]);
+  }
+  return [...new Set(colors)];
+}
+function getDrapeProgress() {
+  const { picks, tiebreakPicks } = comparisonState.personal;
+  if (picks.length < drapeRounds.length) return { round: drapeRounds[picks.length] };
+  const counts = new Map(["Warm", "Cool", "Muted", "Bright", "Light", "Deep"].map(trait => [trait, 0]));
+  for (const pick of picks) {
+    if (pick) counts.set(pick[2], counts.get(pick[2]) + 1);
+  }
+  const scores = seasonalPalettes.map(palette => palette.traits.reduce((score, trait) => score + counts.get(trait), 0));
+  const best = Math.max(...scores);
+  const contenders = new Set(best ? seasonalPalettes.filter((_, i) => scores[i] === best).map(palette => palette.name) : []);
+  const compared = new Set();
+  for (const { round, choice } of tiebreakPicks) {
+    compared.add(round);
+    if (choice !== null) contenders.delete(round.seasons[1 - choice]);
+  }
+  const round = drapeTiebreakers.find(pair => !compared.has(pair) && pair.seasons.every(name => contenders.has(name)));
+  const match = contenders.size === 1 ? seasonalPalettes.find(palette => contenders.has(palette.name)) : null;
+  return { round, match, counts };
+}
+function renderDrapeResults({ match, counts }) {
+  const { picks, tiebreakPicks } = comparisonState.personal;
+  $("#drapeResultTitle").textContent = match ? `${match.name} is your closest match`
+    : tiebreakPicks.length ? "No clear match yet" : "No seasonal preference yet";
+  const note = $("#drapeTieNote");
+  note.hidden = !tiebreakPicks.length;
+  if (tiebreakPicks.length) {
+    const { round, choice } = tiebreakPicks.at(-1);
+    note.textContent = match ? `Your tiebreaker pick was ${round.options[choice][0]}.`
+      : "Your choices still fit more than one season.";
+  }
+  $("#drapeSummary").innerHTML = [["Warm", "Cool"], ["Muted", "Bright"], ["Light", "Deep"]]
+    .map(([a, b]) => `<li>${a} ${counts.get(a)} · ${b} ${counts.get(b)}</li>`).join("");
+  const reviewed = drapeRounds.map(({ options }, i) => [options, picks[i]]);
+  reviewed.push(...tiebreakPicks.map(({ round, choice }) => [round.options, choice === null ? null : round.options[choice]]));
+  $("#drapeReviewList").innerHTML = reviewed.map(([options, pick]) =>
+    `<li>${options[0][0]} or ${options[1][0]} · <strong>${pick?.[0] ?? "No preference"}</strong></li>`).join("");
+  const chosen = chosenDrapeColors();
+  $("#saveDrapeChoices").hidden = !chosen.length;
+  setComparisonSaveState($("#saveDrapeChoices"), chosen, "Save chosen colors");
+  const colors = match?.colors ?? [];
+  renderPreviewSwatches($("#drapeResultColors"), colors);
+  $("#saveDrapeMatch").hidden = !match;
+  setComparisonSaveState($("#saveDrapeMatch"), colors, "Save suggested palette");
+}
+
+function selectedFabricPalette() {
+  const source = comparisonState.fabric.source;
+  if (source === "current") return S.palette;
+  return S.saved.find(entry => `saved-${entry.id}` === source);
+}
+function renderFabricSources() {
+  const state = comparisonState.fabric;
+  const options = ['<option value="">Custom colors</option>'];
+  if (S.palette) options.push('<option value="current">Current palette</option>');
+  for (const entry of S.saved) options.push(`<option value="saved-${esc(entry.id)}">${esc(entry.name)}</option>`);
+  fabricSource.innerHTML = options.join("");
+  if (!selectedFabricPalette()) state.source = "";
+  fabricSource.value = state.source;
+  const colors = selectedFabricPalette()?.colors.map(parseColor) ?? [];
+  const swatches = colors.map((hex, i) => `<option value="${hex}">${i + 1} · ${hex}</option>`).join("");
+  fabricSwatches.forEach(select => {
+    select.hidden = !colors.length;
+    select.innerHTML = '<option value="" disabled>Custom color</option>' + swatches;
+  });
+}
+function renderFabricColors() {
+  const { colors } = comparisonState.fabric;
+  colors.forEach((hex, i) => {
+    fabricInputs[i].value = hex.toLowerCase();
+    fabricHexLabels[i].textContent = hex;
+    fabricSwatches[i].value = [...fabricSwatches[i].options].some(option => option.value === hex) ? hex : "";
+  });
+  renderComparisonColors([["Left accent", colors[0]], ["Right accent", colors[1]]]);
+  setComparisonSaveState($("#saveFabricPair"), [...new Set(colors)], "Save accent palette");
+}
+fabricSource.addEventListener("change", () => {
+  const state = comparisonState.fabric;
+  state.source = fabricSource.value;
+  const colors = selectedFabricPalette()?.colors.map(parseColor);
+  if (colors?.length) state.colors = [colors[0], colors[1] ?? colors[0]];
+  renderFabricSources();
+  renderFabricColors();
+});
+fabricInputs.forEach((input, i) => input.addEventListener("input", () => {
+  comparisonState.fabric.colors[i] = input.value.toUpperCase();
+  renderFabricColors();
+}));
+fabricSwatches.forEach((select, i) => select.addEventListener("change", () => {
+  if (select.value) comparisonState.fabric.colors[i] = select.value;
+  renderFabricColors();
+}));
+
+function setComparisonSaveState(button, colors, label) {
+  const saved = Boolean(findSavedPaletteByColors(colors));
+  button.disabled = saved || !colors.length;
+  button.textContent = saved ? "Saved ✓" : label;
+}
+function saveComparisonPalette(name, colors) {
+  if (!colors.length || findSavedPaletteByColors(colors)) return;
+  savePaletteCopy(name, colors);
+  renderComparison();
+  toast(`Saved “${name}” to Saved`, { action: "View", onAction: () => go("saved") });
+}
+$("#saveDrapeMatch").addEventListener("click", () => {
+  const { match } = getDrapeProgress();
+  if (match) saveComparisonPalette(`${match.name} Palette`, match.colors);
+});
+$("#saveDrapeChoices").addEventListener("click", () => saveComparisonPalette("Personal Color Picks", chosenDrapeColors()));
+$("#saveFabricPair").addEventListener("click", () => saveComparisonPalette("Fabric Accent Palette", [...new Set(comparisonState.fabric.colors)]));
+
 /* ======================================================================
    CHECK
    ====================================================================== */
-const checkList = () => S.checkColors ?? (S.palette ? S.palette.colors : [S.base]);
+const checkList = () => (S.checkColors ?? (S.palette ? S.palette.colors : [S.base])).map(parseColor);
+const checkSample = $("#checkSample");
+const normalTextAA = 4.5;
+const swappedCheckPairs = new Set();
 let onlyPass = false;
+
+function updateCheckSaveButton(colors) {
+  const saved = Boolean(findSavedPaletteByColors(colors));
+  const button = $("#chkSave");
+  button.disabled = colors.length === 0;
+  button.classList.toggle("saved", saved);
+  $("#chkSaveLabel").textContent = saved ? "Saved ✓" : "Save as new palette";
+}
+$("#chkSave").addEventListener("click", () => {
+  const colors = checkList();
+  if (!colors.length) return;
+  let entry = findSavedPaletteByColors(colors);
+  if (!entry) {
+    const baseName = `${colorName(colors[0])} Contrast Palette`;
+    let name = baseName;
+    for (let suffix = 2; S.saved.some(palette => palette.name === name); suffix++) name = `${baseName} ${suffix}`;
+    entry = savePaletteCopy(name, colors);
+    updateCheckSaveButton(colors);
+  }
+  toast(`Saved “${entry.name}” to Saved`, { action: "View", onAction: () => go("saved") });
+});
+
+const layoutRoles = [$("#layoutBackground"), $("#layoutText"), $("#layoutAccent")];
+const layoutChoices = new Map();
+
+function renderLayoutOptions(swatches) {
+  $("#layoutPreview").hidden = swatches.length < 2;
+  if (swatches.length < 2) return;
+  const names = uniqueNames(swatches);
+  const options = swatches.map((hex, i) => `<option value="${hex}">${esc(names[i])} · ${hex}</option>`).join("");
+  layoutRoles.forEach(select => { select.innerHTML = options; });
+  renderLayoutPreview(swatches);
+}
+
+function renderLayoutPreview(swatches) {
+  const [preferredBackground, preferredText, preferredAccent] = layoutRoles.map(select => {
+    const choice = layoutChoices.get(select);
+    return swatches.includes(choice) ? choice : null;
+  });
+  const background = preferredBackground ?? swatches[0];
+  const byContrast = swatches.slice().sort((a, b) => contrastRatio(background, b) - contrastRatio(background, a));
+  const textColor = preferredText ?? byContrast[0];
+  const accent = preferredAccent ?? byContrast.find(hex => hex !== background && hex !== textColor) ?? textColor;
+  const assignments = [background, textColor, accent];
+  layoutRoles.forEach((select, i) => { select.value = assignments[i]; });
+  // Use whichever assigned color gives the button label better contrast against its fill.
+  const buttonText = contrastRatio(accent, textColor) >= contrastRatio(accent, background) ? textColor : background;
+  const example = $("#layoutExample");
+  example.style.setProperty("--layout-bg", background);
+  example.style.setProperty("--layout-text", textColor);
+  example.style.setProperty("--layout-accent", accent);
+  example.style.setProperty("--layout-button-text", buttonText);
+  const checks = [
+    ["Card text", textColor, background],
+    ["Button label", buttonText, accent],
+    ["Link text", accent, background],
+  ];
+  $("#layoutContrast").innerHTML = checks.map(([name, fg, bg]) => {
+    const ratio = contrastRatio(fg, bg);
+    const passes = ratio >= normalTextAA;
+    return `<div><dt>${name}</dt><dd><span class="mono">${formatCheckRatio(ratio)}</span>
+      <span class="badge ${passes ? "ok" : "bad"}">${passes ? "Pass AA" : "Below AA"}</span></dd></div>`;
+  }).join("");
+}
+
+layoutRoles.forEach(select => select.addEventListener("change", () => {
+  layoutChoices.set(select, select.value);
+  renderLayoutPreview(checkList());
+}));
 
 function setChecks(arr, msg) {
   const prev = S.checkColors;
@@ -849,12 +1457,42 @@ function setChecks(arr, msg) {
 }
 function ratingOf(r) {
   if (r >= 7) return { k: "ok", t: "AAA", n: "Great for all text", i: "✓" };
-  if (r >= 4.5) return { k: "ok", t: "AA", n: "Good for normal text", i: "✓" };
+  if (r >= normalTextAA) return { k: "ok", t: "AA", n: "Good for normal text", i: "✓" };
   if (r >= 3) return { k: "warn", t: "AA Large", n: "Big text only", i: "!" };
   return { k: "bad", t: "Fail", n: "Hard to read", i: "✕" };
 }
+function formatCheckRatio(ratio) {
+  const rounded = ratio.toFixed(2);
+  return ratio < normalTextAA && Number(rounded) === normalTextAA ? "&lt;4.50:1" : `${rounded}:1`;
+}
+function suggestTextColor(background, foreground, colors) {
+  const { h, s, l } = rgbToHsl(hexToRgb(foreground));
+  const seen = new Set(colors);
+  // Try progressively larger lightness adjustments in both directions.
+  for (let step = 1; step <= 512; step++) {
+    const delta = step / 512;
+    for (const lightness of [Math.max(0, l - delta), Math.min(1, l + delta)]) {
+      const hex = hslToHex(h, s, lightness);
+      if (seen.has(hex)) continue;
+      seen.add(hex);
+      const ratio = contrastRatio(background, hex);
+      if (ratio >= normalTextAA) return { hex, ratio };
+    }
+  }
+  return null;
+}
+function checkPairSwapKey(colors, indices) {
+  return indices.map(i => `${i}:${colors[i]}`).join(",");
+}
+function checkPairIndices(card, colors) {
+  const indices = card.dataset.checkPair.split("-").map(Number);
+  if (swappedCheckPairs.has(checkPairSwapKey(colors, indices))) indices.reverse();
+  return indices;
+}
 function renderCheck() {
   const colors = checkList();
+  renderLayoutOptions(colors);
+  updateCheckSaveButton(colors);
   $("#chkChips").innerHTML = colors.map((c, i) => `<span class="cchip"><i style="background:${c}"></i><span>${c}</span><button type="button" data-rm="${i}" aria-label="Remove ${c}">${ic("x")}</button></span>`).join("");
   $("#chkReset").disabled = S.checkColors === null;
   $("#addColorBtn").disabled = colors.length >= 10;
@@ -865,30 +1503,119 @@ function renderCheck() {
     return;
   }
   let pairs = [];
-  for (let i = 0; i < colors.length; i++) for (let j = i + 1; j < colors.length; j++) pairs.push({ bg: colors[i], fg: colors[j], ratio: contrastRatio(colors[i], colors[j]) });
+  for (let i = 0; i < colors.length; i++) for (let j = i + 1; j < colors.length; j++) {
+    const swapped = swappedCheckPairs.has(checkPairSwapKey(colors, [i, j]));
+    const [bg, fg] = swapped ? [colors[j], colors[i]] : [colors[i], colors[j]];
+    pairs.push({ bg, fg, ratio: contrastRatio(bg, fg), key: `${i}-${j}` });
+  }
   pairs.sort((a, b) => b.ratio - a.ratio);
   const total = pairs.length;
-  if (onlyPass) pairs = pairs.filter((p) => p.ratio >= 4.5);
+  if (onlyPass) pairs = pairs.filter((p) => p.ratio >= normalTextAA);
   if (!pairs.length) {
     box.innerHTML = `<div class="pairs-empty"><p>None of the ${total} pairs reach AA (4.5:1) yet.</p><button class="btn" type="button" id="showAll">Show all pairs</button></div>`;
     return;
   }
   box.innerHTML = pairs.map((p, idx) => {
     const r = ratingOf(p.ratio);
-    return `<article class="pair" style="--i:${Math.min(idx, 10)}"><div class="pair-demo" style="background:${p.bg};color:${p.fg}">
-      <span class="aa" aria-hidden="true">Aa</span><div><strong>Sample text</strong><small>On this background</small></div>
-      <span class="pair-hex" style="color:${pickText(p.bg)}">${p.fg} on ${p.bg}</span></div>
-      <div class="pair-foot"><span class="muted tiny">Contrast ratio</span><span class="ratio">${p.ratio.toFixed(2)}:1</span>
-      <span class="badge ${r.k}" title="${r.n}">${r.i} ${r.t}</span><span class="muted tiny" style="flex-basis:100%">${r.n}</span></div></article>`;
+    return `<article class="pair" data-check-pair="${p.key}" tabindex="-1" aria-label="Contrast check for ${p.fg} on ${p.bg}" style="--i:${Math.min(idx, 10)}"><div class="pair-demo" style="background:${p.bg};color:${p.fg}">
+      <span class="aa" aria-hidden="true">Aa</span><div class="pair-copy"><strong>Sample text</strong><small>On this background</small></div>
+      <span class="pair-hex" aria-live="polite" style="color:${pickText(p.bg)}">${p.fg} on ${p.bg}</span></div>
+      <div class="pair-foot"><span class="muted tiny">Contrast ratio</span><span class="ratio">${formatCheckRatio(p.ratio)}</span>
+      <span class="badge ${r.k}" title="${r.n}">${r.i} ${r.t}</span><span class="muted tiny" style="flex-basis:100%">${r.n}</span>
+      <button class="btn sm ghost" type="button" data-swap-check>Swap text and background</button></div>
+      ${p.ratio < normalTextAA ? '<details class="pair-suggestion"><summary>Suggest a passing text color</summary><div class="suggestion-result" role="region" aria-label="Suggested text color"></div></details>' : ""}</article>`;
   }).join("");
+  updateCheckSample();
 }
+function updateCheckSample() {
+  const sample = checkSample.value.trim();
+  $("#layoutExampleText").textContent = sample || "A little color goes a long way.";
+  $$(".pair-copy").forEach((copy) => {
+    copy.querySelector("strong").textContent = sample || "Sample text";
+    const caption = copy.querySelector("small");
+    if (caption) caption.hidden = Boolean(sample);
+  });
+}
+checkSample.addEventListener("input", updateCheckSample);
 $("#chkChips").addEventListener("click", (e) => {
   const b = e.target.closest("[data-rm]"); if (!b) return;
-  const colors = checkList().slice(); const [rm] = colors.splice(+b.dataset.rm, 1);
+  const colors = checkList(); const [rm] = colors.splice(+b.dataset.rm, 1);
   setChecks(colors, `Removed ${rm}`);
 });
 $("#chkReset").addEventListener("click", () => setChecks(null, "Back to your current palette"));
+function renderSuggestionImpact(colors, bgIndex, fgIndex, suggested) {
+  const foreground = colors[fgIndex];
+  const losing = [], gaining = [];
+  colors.forEach((other, index) => {
+    if (index === bgIndex || index === fgIndex) return;
+    const before = contrastRatio(foreground, other);
+    const after = contrastRatio(suggested, other);
+    const passedBefore = before >= normalTextAA;
+    if (passedBefore === (after >= normalTextAA)) return;
+    const group = passedBefore ? losing : gaining;
+    group.push(`<li><span class="mono">${foreground} + ${other}</span>
+      <span class="mono">${formatCheckRatio(before)} → ${formatCheckRatio(after)}</span></li>`);
+  });
+  const groups = [["Would stop passing AA", "bad", losing], ["Would start passing AA", "ok", gaining]];
+  const changes = groups.map(([label, tone, entries]) => entries.length
+    ? `<div class="suggestion-impact-group"><p class="badge ${tone}">${label}</p><ul>${entries.join("")}</ul></div>` : "").join("");
+  return `<div class="suggestion-impact"><p><strong>Effect on other pairs</strong></p>
+    ${changes || '<p class="muted">No other pairs would change their AA status.</p>'}</div>`;
+}
+function renderCheckSuggestion(details, colors) {
+  const result = $(".suggestion-result", details);
+  const [bgIndex, fgIndex] = checkPairIndices(details.closest(".pair"), colors);
+  const background = colors[bgIndex], foreground = colors[fgIndex];
+  const suggestion = suggestTextColor(background, foreground, colors);
+  if (!suggestion) {
+    result.innerHTML = '<p class="muted tiny">No unused shade of this text color reaches AA on this background.</p>';
+    return;
+  }
+  result.innerHTML = `<div class="suggestion-sample pair-copy" style="background:${background};color:${suggestion.hex}"><strong></strong></div>
+    <div class="suggestion-values"><span class="mono">${foreground} → ${suggestion.hex}</span>
+    <span>Contrast ${formatCheckRatio(contrastRatio(background, foreground))} → <strong>${formatCheckRatio(suggestion.ratio)}</strong> (AA)</span></div>
+    ${renderSuggestionImpact(colors, bgIndex, fgIndex, suggestion.hex)}
+    <button class="btn sm" type="button" data-apply-suggestion="${suggestion.hex}">Apply to check</button>`;
+  updateCheckSample();
+}
+$("#pairs").addEventListener("toggle", (e) => {
+  const details = e.target;
+  if (details.matches(".pair-suggestion[open]") && !$(".suggestion-result", details).firstElementChild) {
+    renderCheckSuggestion(details, checkList());
+  }
+}, true);
 $("#pairs").addEventListener("click", (e) => {
+  const swap = e.target.closest("[data-swap-check]");
+  if (swap) {
+    const card = swap.closest(".pair");
+    const colors = checkList();
+    const [fgIndex, bgIndex] = checkPairIndices(card, colors);
+    const key = checkPairSwapKey(colors, [Math.min(bgIndex, fgIndex), Math.max(bgIndex, fgIndex)]);
+    if (!swappedCheckPairs.delete(key)) swappedCheckPairs.add(key);
+    const background = colors[bgIndex], foreground = colors[fgIndex];
+    const demo = $(".pair-demo", card);
+    demo.style.background = background;
+    demo.style.color = foreground;
+    const label = $(".pair-hex", demo);
+    label.style.color = pickText(background);
+    label.textContent = `${foreground} on ${background}`;
+    card.setAttribute("aria-label", `Contrast check for ${label.textContent}`);
+    const details = $(".pair-suggestion", card);
+    if (details?.open) renderCheckSuggestion(details, colors);
+    else if (details) $(".suggestion-result", details).replaceChildren();
+    return;
+  }
+  const apply = e.target.closest("[data-apply-suggestion]");
+  if (apply) {
+    const card = apply.closest(".pair");
+    const colors = checkList();
+    const [bgIndex, fgIndex] = checkPairIndices(card, colors);
+    colors[fgIndex] = apply.dataset.applySuggestion;
+    if (fgIndex < bgIndex) swappedCheckPairs.add(checkPairSwapKey(colors, [fgIndex, bgIndex]));
+    setChecks(colors, `Text color updated to ${colors[fgIndex]}`);
+    $(`[data-check-pair="${card.dataset.checkPair}"]`).focus();
+    return;
+  }
   if (e.target.closest("#showAll")) { onlyPass = false; renderCheck(); }
   if (e.target.closest("#emptyAdd")) openAddForm();
 });
@@ -985,11 +1712,16 @@ function renderBuild() {
   $("#bCheck").disabled = n < 2;
   $("#bHint").textContent = n === 1 ? "Add one more color to check contrast." : "";
   const full = n >= 10;
-  $("#bIn").disabled = full; $("#bForm .btn.primary").disabled = full; $("#bPicked").disabled = full;
+  $("#bIn").disabled = full; $("#bForm .btn.primary").disabled = full; $("#bPicked").disabled = full; $("#bChoose").disabled = full;
+}
+function buildColorError(hex) {
+  if (S.build.length >= 10) return "A palette can have up to 10 colors.";
+  if (S.build.includes(hex)) return `${hex} is already in your palette.`;
+  return "";
 }
 function addBuild(hex) {
-  if (S.build.length >= 10) { bError("A palette can have up to 10 colors."); return false; }
-  if (S.build.includes(hex)) { bError(`${hex} is already in your palette.`); return false; }
+  const error = buildColorError(hex);
+  if (error) { bError(error); return false; }
   bSnapshot(); S.build.push(hex); bNew = S.build.length - 1; bError(""); persist(); renderBuild(); return true;
 }
 $("#bForm").addEventListener("submit", (e) => {
@@ -1002,6 +1734,7 @@ $("#bForm").addEventListener("submit", (e) => {
 });
 $("#bIn").addEventListener("input", () => bError(""));
 $("#bPicked").addEventListener("click", () => addBuild(S.base));
+$("#bChoose").addEventListener("click", () => openColorDialog({ type: "build" }));
 $("#bRow").addEventListener("click", (e) => {
   const rm = e.target.closest("[data-b-rm]"); if (!rm) return;
   const i = +rm.dataset.bRm, [gone] = S.build.slice(i, i + 1);
@@ -1019,7 +1752,7 @@ $("#bSave").addEventListener("click", () => {
   if (!S.build.length) return;
   const colors = [...S.build];
   const name = autoName(colors[0]);
-  if (!bSaved()) { S.saved.unshift({ id: Date.now().toString(36), name, colors, created: Date.now() }); persist(); renderBuild(); renderSaved(); }
+  if (!bSaved()) { savePaletteCopy(name, colors); renderBuild(); renderSaved(); }
   toast(`Saved “${S.saved.find((e) => e.colors.join() === colors.join()).name}” to Saved`, { action: "View", onAction: () => go("saved") });
 });
 $("#bCheck").addEventListener("click", () => { if (S.build.length < 2) return; S.checkColors = [...S.build]; persist(); go("check"); });
@@ -1076,6 +1809,7 @@ window.addEventListener("appinstalled", () => { $("#installBtn").hidden = true; 
    Boot
    ====================================================================== */
 loadState();
+harmonyPickers.forEach(select => { select.value = S.harmony; });
 pick = rgbToHsv(hexToRgb(S.base));
 buildNav();
 applyTheme();
