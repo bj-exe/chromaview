@@ -274,32 +274,13 @@ const welcomeDialog = $("#welcomeDlg");
 const welcomeIntro = $("#welcomeIntro");
 const welcomeTutorial = $("#welcomeTutorial");
 const welcomeTutorialTitle = $("#welcomeTutorialTitle");
-const welcomeTutorialText = $("#welcomeTutorialText");
-const welcomeStep = $("#welcomeStep");
-const welcomeNext = $("#welcomeNext");
-const welcomeBack = $("#welcomeBack");
 const welcomeKey = "chromaview.welcome";
-const tutorial = [
-  ["Pick a starting color", "Use the wheel, enter a HEX, RGB, or HSL value, or pull colors from a photo. Open Pick to get started."],
-  ["Build your palette", "Choose a harmony or add colors by hand. Lock the swatches you want to keep, then generate again to try new combinations."],
-  ["Try your colors on a preview", "Open Painting preview to recolor a reference image. In Color comparisons, try drapes on a selfie or two colors on a fabric photo."],
-  ["Check and share", "Use Check to test text contrast. Save your palette to revisit it, share a link, or export it as JSON."],
-];
-let tutorialIndex = -1;
 
-function showTutorial(index) {
-  tutorialIndex = index;
+function offerTutorial() {
   welcomeIntro.hidden = true;
   welcomeTutorial.hidden = false;
   welcomeDialog.setAttribute("aria-labelledby", "welcomeTutorialTitle");
   welcomeDialog.setAttribute("aria-describedby", "welcomeTutorialText");
-  const step = tutorial[index];
-  welcomeStep.hidden = !step;
-  welcomeStep.textContent = step ? `${index + 1} of ${tutorial.length}` : "";
-  welcomeTutorialTitle.textContent = step ? step[0] : "Take a quick tour?";
-  welcomeTutorialText.textContent = step ? step[1] : "Learn how to pick colors, build a palette, and preview it on your work.";
-  welcomeBack.hidden = !step;
-  welcomeNext.textContent = !step ? "Start tutorial" : index === tutorial.length - 1 ? "Open color picker" : "Next";
   welcomeDialog.scrollTop = 0;
   welcomeTutorialTitle.focus({ preventScroll: true });
 }
@@ -313,23 +294,140 @@ function showWelcome() {
   welcomeDialog.showModal();
 }
 
-$("#welcomeStart").addEventListener("click", () => showTutorial(-1));
+$("#welcomeStart").addEventListener("click", offerTutorial);
 welcomeDialog.addEventListener("click", e => {
-  if (!welcomeIntro.hidden && !e.target.closest("button")) showTutorial(-1);
+  if (!welcomeIntro.hidden && !e.target.closest("button")) offerTutorial();
 });
-welcomeNext.addEventListener("click", () => {
-  if (tutorialIndex === tutorial.length - 1) { welcomeDialog.close(); go("pick"); return; }
-  showTutorial(tutorialIndex + 1);
-});
-welcomeBack.addEventListener("click", () => showTutorial(tutorialIndex - 1));
+$("#welcomeBegin").addEventListener("click", startGuidedTour);
 $("#welcomeSkip").addEventListener("click", () => welcomeDialog.close());
-$("#replayTutorial").addEventListener("click", () => {
-  welcomeDialog.showModal();
-  showTutorial(0);
-});
+$("#replayTutorial").addEventListener("click", startGuidedTour);
 welcomeDialog.addEventListener("close", () => {
   try { sessionStorage.setItem(welcomeKey, "1"); } catch { /* storage may be blocked */ }
 });
+
+const guidedTour = $("#guidedTour");
+const guidedCoach = $("#guidedCoach");
+const guidedSkip = $("#guidedSkip");
+const guidedSteps = [
+  { action: "pick", view: "pick", selector: "#wheel", title: "Pick a starting color", text: "Tap or drag on the wheel to pick a color. Use the arrow keys if you’re on a keyboard." },
+  { action: "harmony", view: "pick", selector: "#pickHarmony", title: "Try a color harmony", text: "Switch to a different harmony, such as Complementary, to change how the palette colors relate." },
+  { action: "generate", view: "pick", selector: "#pickGenerate", title: "Make your palette", text: "Select Generate palette to build a new palette around your chosen color." },
+  { action: "lock", view: "palette", selector: "#stripes .stripe:nth-child(2) .lock", title: "Keep a swatch", text: "Lock the highlighted swatch so its color stays when you generate again." },
+  { action: "preview", view: "palette", selector: "#paintingBtn", title: "See your colors in use", text: "Open Painting preview to finish the tutorial and try your colors on a landscape or reference image." },
+];
+let guidedIndex = -1;
+let guidedTarget = null;
+let guidedDescription = null;
+
+function startGuidedTour() {
+  if (welcomeDialog.open) welcomeDialog.close();
+  guidedIndex = 0;
+  document.documentElement.classList.add("guided-active");
+  go("pick");
+}
+
+function clearGuidedTarget() {
+  if (guidedTarget) {
+    guidedTarget.classList.remove("guided-target");
+    if (guidedDescription === null) guidedTarget.removeAttribute("aria-describedby");
+    else guidedTarget.setAttribute("aria-describedby", guidedDescription);
+  }
+  guidedTarget = null;
+}
+
+function endGuidedTour(restoreFocus = false) {
+  const target = guidedTarget;
+  clearGuidedTarget();
+  guidedIndex = -1;
+  guidedTour.hidden = true;
+  document.documentElement.classList.remove("guided-active");
+  if (restoreFocus) target?.focus({ preventScroll: true });
+}
+
+function positionGuidedTour() {
+  if (guidedTour.hidden || !guidedTarget) return;
+  const box = guidedTarget.getBoundingClientRect();
+  const { clientWidth: width, clientHeight: height } = document.documentElement;
+  const padding = 7, edge = 12, gap = 12;
+  const left = clamp(box.left - padding, 0, width), right = clamp(box.right + padding, 0, width);
+  const top = clamp(box.top - padding, 0, height), bottom = clamp(box.bottom + padding, 0, height);
+  guidedTour.style.setProperty("--guided-left", `${left}px`);
+  guidedTour.style.setProperty("--guided-top", `${top}px`);
+  guidedTour.style.setProperty("--guided-right", `${right}px`);
+  guidedTour.style.setProperty("--guided-bottom", `${bottom}px`);
+
+  guidedCoach.style.maxHeight = "";
+  const cardWidth = guidedCoach.offsetWidth, cardHeight = guidedCoach.offsetHeight;
+  const above = top - gap - edge, below = height - bottom - gap - edge;
+  const west = left - gap - edge, east = width - right - gap - edge;
+  let x = clamp((left + right - cardWidth) / 2, edge, Math.max(edge, width - cardWidth - edge));
+  let y;
+  if (cardHeight > Math.max(above, below) && cardWidth <= Math.max(west, east)) {
+    x = east >= cardWidth ? right + gap : left - gap - cardWidth;
+    y = clamp((top + bottom - cardHeight) / 2, edge, Math.max(edge, height - cardHeight - edge));
+    guidedCoach.style.maxHeight = `${Math.max(0, height - 2 * edge)}px`;
+  } else {
+    const placeBelow = below >= cardHeight || below >= above;
+    const available = Math.max(48, placeBelow ? below : above);
+    y = placeBelow ? bottom + gap : Math.max(edge, top - gap - Math.min(cardHeight, available));
+    guidedCoach.style.maxHeight = `${available}px`;
+  }
+  guidedCoach.style.left = `${x}px`;
+  guidedCoach.style.top = `${y}px`;
+}
+
+function renderGuidedTour() {
+  const step = guidedSteps[guidedIndex];
+  clearGuidedTarget();
+  guidedTarget = $(step.selector);
+  if (!guidedTarget) { endGuidedTour(); return; }
+  guidedTarget.classList.add("guided-target");
+  guidedDescription = guidedTarget.getAttribute("aria-describedby");
+  guidedTarget.setAttribute("aria-describedby", [guidedDescription, "guidedTitle", "guidedText"].filter(Boolean).join(" "));
+  $("#guidedStep").textContent = `Step ${guidedIndex + 1} of ${guidedSteps.length}`;
+  $("#guidedTitle").textContent = step.title;
+  $("#guidedText").textContent = step.text;
+  guidedTour.hidden = false;
+  guidedCoach.scrollTop = 0;
+  guidedTarget.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+  guidedTarget.focus({ preventScroll: true });
+  positionGuidedTour();
+}
+
+function advanceGuidedTour(action) {
+  if (guidedSteps[guidedIndex]?.action !== action) return false;
+  guidedIndex++;
+  const next = guidedSteps[guidedIndex];
+  if (!next) { endGuidedTour(); return true; }
+  if (next.view === view) renderGuidedTour();
+  else { clearGuidedTarget(); guidedTour.hidden = true; }
+  return false;
+}
+
+guidedSkip.addEventListener("click", () => endGuidedTour(true));
+$(".guided-mask").addEventListener("wheel", e => e.preventDefault(), { passive: false });
+window.addEventListener("scroll", positionGuidedTour, { passive: true });
+window.addEventListener("resize", positionGuidedTour);
+document.fonts?.ready.then(positionGuidedTour);
+document.addEventListener("focusin", e => {
+  if (!guidedTour.hidden && e.target !== guidedTarget && !guidedCoach.contains(e.target)) guidedTarget.focus({ preventScroll: true });
+});
+document.addEventListener("click", e => {
+  if (!guidedTour.hidden && !guidedTarget.contains(e.target) && !guidedCoach.contains(e.target)) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+}, true);
+document.addEventListener("keydown", e => {
+  if (guidedTour.hidden) return;
+  if (e.key === "Escape" || e.key === "Tab") {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === "Escape") endGuidedTour(true);
+    else if (document.activeElement === guidedTarget) guidedSkip.focus();
+    else guidedTarget.focus({ preventScroll: true });
+  }
+}, true);
 
 function buildNav() {
   $("#nav").innerHTML = TABS.map((t) => `<a href="#/${t.id}" data-tab="${t.id}">${t.label}</a>`).join("") + '<span class="ind" id="navInd" aria-hidden="true"></span>';
@@ -367,6 +465,10 @@ function show(id) {
   moveIndicator();
   window.scrollTo({ top: 0, behavior: "instant" });
   updateGenHint();
+  if (guidedIndex >= 0) {
+    if (guidedSteps[guidedIndex].view === id) renderGuidedTour();
+    else endGuidedTour();
+  }
 }
 
 /** Slide the highlight under the active nav link */
@@ -399,6 +501,34 @@ function renderStrips() {
    HOME (landing page)
    ====================================================================== */
 let heroColors = ["#4B2E83", "#F4A259", "#5B8E7D", "#BC4B51", "#8CB369"];
+const featureTrack = $("#featureCards");
+const featureCards = $$(".feature", featureTrack);
+const featurePrev = $("#featurePrev");
+const featureNext = $("#featureNext");
+let currentFeature = 0;
+
+function updateFeatureControls() {
+  if (!featureTrack.clientWidth || featureTrack.scrollWidth <= featureTrack.clientWidth) return;
+  const step = featureCards[1].offsetLeft - featureCards[0].offsetLeft;
+  currentFeature = clamp(Math.round(featureTrack.scrollLeft / step), 0, featureCards.length - 1);
+  featurePrev.disabled = currentFeature === 0;
+  featureNext.disabled = currentFeature === featureCards.length - 1;
+  const position = `${currentFeature + 1} of ${featureCards.length}`;
+  const label = $("#featurePosition");
+  if (label.textContent !== position) label.textContent = position;
+}
+
+function scrollFeature(direction) {
+  const next = featureCards[clamp(currentFeature + direction, 0, featureCards.length - 1)];
+  featureTrack.scrollTo({ left: next.offsetLeft - featureCards[0].offsetLeft,
+    behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+}
+
+featureTrack.addEventListener("scroll", updateFeatureControls, { passive: true });
+window.addEventListener("resize", updateFeatureControls);
+featurePrev.addEventListener("click", () => scrollFeature(-1));
+featureNext.addEventListener("click", () => scrollFeature(1));
+
 function renderHome() {
   const box = $("#heroStripes");
   if (box.children.length !== heroColors.length) {
@@ -411,6 +541,7 @@ function renderHome() {
     $("b", el).textContent = names[i];
     $("span", el).textContent = heroColors[i];
   });
+  updateFeatureControls();
 }
 $("#heroShuffle").addEventListener("click", () => {
   heroColors = generateColors(Array(5).fill(heroColors[0]), [true, false, false, false, false]);
@@ -448,6 +579,7 @@ wheel.addEventListener("pointerdown", (e) => {
   wheelFromEvent(e);
 });
 wheel.addEventListener("pointermove", (e) => { if (wheel.hasPointerCapture(e.pointerId)) wheelFromEvent(e); });
+wheel.addEventListener("pointerup", e => { if (wheel.hasPointerCapture(e.pointerId)) advanceGuidedTour("pick"); });
 wheel.addEventListener("keydown", (e) => {
   const big = e.shiftKey ? 5 : 1;
   const k = e.key;
@@ -457,6 +589,7 @@ wheel.addEventListener("keydown", (e) => {
   else if (k === "ArrowDown") pick.s = clamp(pick.s - 0.03 * big, 0, 1);
   else return;
   e.preventDefault(); applyPick();
+  advanceGuidedTour("pick");
 });
 
 $("#bright").addEventListener("input", (e) => { pick.v = clamp(e.target.value / 100, 0, 1); applyPick(); });
@@ -689,6 +822,7 @@ harmonyPickers.forEach(select => {
     S.harmony = select.value;
     harmonyPickers.forEach(picker => { picker.value = S.harmony; });
     persist();
+    if (select === guidedTarget) advanceGuidedTour("harmony");
   });
 });
 function generateColors(colors, locks, harmony = "auto") {
@@ -838,6 +972,7 @@ $("#stripes").addEventListener("click", (e) => {
     S.palette.locks[i] = !S.palette.locks[i];
     S.history[S.hIndex] = snap(); persist(); renderPalette();
     if (e.detail > 0) lock.blur();   // mouse/touch click: let Space regenerate (keyboard users keep focus)
+    if (lock === guidedTarget && S.palette.locks[i]) advanceGuidedTour("lock");
     return;
   }
   doCopy(S.palette.colors[i], stripe, S.palette.colors[i]);
@@ -1102,6 +1237,9 @@ $("#paintingBtn").addEventListener("click", () => {
   paintingUploadRequest++;
   paintingError.hidden = true;
   renderPainting();
+  if (advanceGuidedTour("preview")) {
+    paintingDialog.addEventListener("close", () => toast("Tutorial complete"), { once: true });
+  }
   paintingDialog.showModal();
 });
 $("#paintingUpload").addEventListener("click", () => paintingFile.click());
@@ -1172,7 +1310,7 @@ function askMotion() {
   }
 }
 window.addEventListener("devicemotion", (e) => {
-  if (view !== "palette") return;
+  if (view !== "palette" || guidedIndex >= 0) return;
   const a = e.accelerationIncludingGravity; if (!a) return;
   const m = Math.abs(a.x || 0) + Math.abs(a.y || 0) + Math.abs(a.z || 0);
   const now = Date.now();
@@ -1183,7 +1321,7 @@ function updateGenHint() {
   $("#hintText").textContent = touch ? "Lock the colors you like, then tap Generate again or shake your phone to refresh the rest." : "Lock the colors you like, then press Space to refresh the rest.";
 }
 document.addEventListener("keydown", (e) => {
-  if (view !== "palette" || $("dialog[open]")) return;
+  if (view !== "palette" || guidedIndex >= 0 || $("dialog[open]")) return;
   const t = e.target, typing = t.matches && t.matches("input, textarea, select, button, a");
   if (e.code === "Space" && !typing && !e.ctrlKey && !e.metaKey) { e.preventDefault(); generateAgain(); }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !(t.matches && t.matches("input, textarea"))) { e.preventDefault(); e.shiftKey ? redo() : undo(); }
@@ -2212,9 +2350,11 @@ document.addEventListener("click", (e) => {
   const g = e.target.closest("[data-go]");
   if (g) { go(g.dataset.go); return; }
   if (e.target.closest("[data-act='new-manual']")) { newManualPalette(); return; }
-  if (e.target.closest("[data-act='make-palette']")) {
-    askMotion();
+  const make = e.target.closest("[data-act='make-palette']");
+  if (make) {
+    if (guidedIndex < 0) askMotion();
     replacePalette(() => newPalette(), "Palette ready – lock any color you love");
+    if (make === guidedTarget) advanceGuidedTour("generate");
   }
 });
 

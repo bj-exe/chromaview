@@ -14,7 +14,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="ChromaView">
   <script>document.documentElement.classList.add("js", "booting")</script>
-  <link rel="stylesheet" href="style.css?v=31">
+  <link rel="stylesheet" href="style.css?v=34">
 </head>
 <body>
 
@@ -70,12 +70,10 @@
       <button class="welcome-primary" type="button" id="welcomeStart" autofocus>Tap the screen to start <span aria-hidden="true">→</span></button>
     </section>
     <section class="welcome-tour" id="welcomeTutorial" aria-labelledby="welcomeTutorialTitle" hidden>
-      <p class="welcome-progress" id="welcomeStep" hidden></p>
       <h2 id="welcomeTutorialTitle" tabindex="-1">Take a quick tour?</h2>
-      <p id="welcomeTutorialText">Learn how to pick colors, build a palette, and preview it on your work.</p>
+      <p id="welcomeTutorialText">Follow the highlighted controls to pick a color, make a palette, and try it on a painting.</p>
       <div class="welcome-actions">
-        <button class="welcome-secondary" type="button" id="welcomeBack" hidden>Back</button>
-        <button class="welcome-primary" type="button" id="welcomeNext">Start tutorial</button>
+        <button class="welcome-primary" type="button" id="welcomeBegin">Start tutorial</button>
         <button class="welcome-secondary" type="button" id="welcomeSkip">Skip tutorial</button>
       </div>
     </section>
@@ -140,7 +138,7 @@
       <section class="section reveal" id="features" aria-labelledby="h-features">
         <p class="eyebrow">Features</p>
         <h2 class="sec-title" id="h-features">What you can do in ChromaView.</h2>
-        <div class="features stagger">
+        <div class="features stagger" id="featureCards">
           <article class="feature"><span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-pick"/></svg></span><h3>Color wheel &amp; photo picker</h3><p>Pick a color on the wheel, enter HEX, RGB or HSL, or sample a pixel and extract a palette from a photo.</p></article>
           <article class="feature"><span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-palette"/></svg></span><h3>Palette builder &amp; harmonies</h3><p>Build swatch by swatch or generate a monochromatic, analogous, complementary, or triadic palette. Lock favorites while you shuffle.</p></article>
           <article class="feature"><span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-layers"/></svg></span><h3>Color names, shades &amp; tints</h3><p>See color names from the Short Names list, explore lighter and darker variants, and copy the codes you need.</p></article>
@@ -150,6 +148,11 @@
           <article class="feature"><span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-contrast"/></svg></span><h3>Contrast &amp; layout preview</h3><p>Check text and background pairs against WCAG AA and AAA, preview a layout, and find a color that improves contrast.</p></article>
           <article class="feature"><span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-eye"/></svg></span><h3>Color vision preview</h3><p>Simulate how your palette might look with protanopia, deuteranopia, tritanopia, or achromatopsia.</p></article>
           <article class="feature"><span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-bookmark"/></svg></span><h3>Save, share &amp; revisit</h3><p>Save palettes on your device, share a palette link, import or export JSON, and revisit earlier edits with palette history.</p></article>
+        </div>
+        <div class="feature-controls" role="group" aria-label="Browse features">
+          <button class="icon-btn" id="featurePrev" type="button" aria-controls="featureCards" aria-label="Previous feature" disabled><svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <span id="featurePosition" aria-live="polite">1 of 9</span>
+          <button class="icon-btn" id="featureNext" type="button" aria-controls="featureCards" aria-label="Next feature"><svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button>
         </div>
       </section>
 
@@ -167,15 +170,15 @@
           <article class="dl-card">
             <span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-phone"/></svg></span>
             <h3>Download the Android APK</h3>
-            <p>The Android APK is available in the v1.0 pre-release on GitHub.</p>
-            <a class="btn primary" href="https://github.com/bj-exe/chromaview/releases/tag/v1.0" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Open APK release</a>
+            <p>Download the installer to your Android phone.</p>
+            <a class="btn primary" href="https://github.com/bj-exe/chromaview/releases/download/v1.0/ChromaView.apk"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Download APK</a>
           </article>
           <article class="dl-card">
             <span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-qr"/></svg></span>
             <h3>Scan the QR code</h3>
-            <p>Scan with your phone’s camera or tap the code to open the Android release.</p>
-            <a class="qr" href="https://github.com/bj-exe/chromaview/releases/tag/v1.0" target="_blank" rel="noopener">
-              <img src="icons/qr.svg?v=30" alt="Open the ChromaView Android release" width="164" height="164">
+            <p>Scan with your Android phone’s camera or tap the code to download the APK.</p>
+            <a class="qr" href="https://github.com/bj-exe/chromaview/releases/download/v1.0/ChromaView.apk">
+              <img src="icons/qr.svg?v=34" alt="Download the ChromaView Android APK" width="180" height="180">
             </a>
           </article>
           <article class="dl-card">
@@ -192,8 +195,8 @@
           <div>
             <h3 class="setup-title">Set up on Android in 3 steps</h3>
             <ol class="steps">
-              <li><b>Download</b> <code>ChromaView.zip</code> from the release page, then extract <code>ChromaView.apk</code>.</li>
-              <li><b>Allow the install</b> if Android asks. Open Settings, then Install unknown apps, and allow your browser.</li>
+              <li><b>Download</b> <code>ChromaView.apk</code> on your Android phone using the button or QR code.</li>
+              <li><b>Open the APK</b> from Downloads and allow installation from your browser if Android asks.</li>
               <li><b>Open ChromaView.</b> Everything is stored on your phone, so it works with no connection.</li>
             </ol>
           </div>
@@ -319,14 +322,14 @@
               <div><h2 class="serif" id="t-make">Make it a palette</h2><p class="muted" id="makeSub">Build a balanced set around #4B2E83.</p></div>
             </div>
             <div class="make-row">
-              <label class="harmony-field">Harmony <select data-harmony-picker></select></label>
+              <label class="harmony-field">Harmony <select id="pickHarmony" data-harmony-picker></select></label>
               <div class="stepper" role="group" aria-label="Number of colors">
                 <button type="button" class="icon-btn round" id="cntDown" aria-label="Fewer colors"><svg class="ic" aria-hidden="true"><use href="#i-minus"/></svg></button>
                 <output id="cntVal" aria-live="polite">5</output>
                 <button type="button" class="icon-btn round" id="cntUp" aria-label="More colors"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button>
                 <span class="muted tiny">colors (2–10)</span>
               </div>
-              <button class="btn primary" type="button" data-act="make-palette">Generate palette <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+              <button class="btn primary" id="pickGenerate" type="button" data-act="make-palette">Generate palette <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button>
             </div>
           </section>
         </div>
@@ -588,6 +591,19 @@
   <nav class="tabbar" id="tabbar" aria-label="Main"></nav>
 </div>
 
+<div class="guided-tour" id="guidedTour" hidden>
+  <div class="guided-mask" aria-hidden="true"></div>
+  <div class="guided-outline" aria-hidden="true"></div>
+  <aside class="guided-coach" id="guidedCoach" aria-labelledby="guidedTitle">
+    <div aria-live="polite" aria-atomic="true">
+      <p class="guided-step" id="guidedStep"></p>
+      <h2 id="guidedTitle"></h2>
+      <p id="guidedText"></p>
+    </div>
+    <button class="btn ghost sm" id="guidedSkip" type="button">Skip tutorial</button>
+  </aside>
+</div>
+
 <!-- Dialogs -->
 <dialog class="sheet small" id="framingDlg" aria-labelledby="framingTitle" aria-describedby="framingHint">
   <div class="sheet-in">
@@ -740,6 +756,6 @@
 <div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
 
 <script src="data/color-names.js?v=14.29.0"></script>
-<script src="app.js?v=31"></script>
+<script src="app.js?v=34"></script>
 </body>
 </html>
