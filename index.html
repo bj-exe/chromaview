@@ -7,14 +7,19 @@
   <link rel="preload" href="fonts/TitanOne-Regular.ttf" as="font" type="font/ttf" crossorigin>
   <meta name="description" content="Pick a color, build a palette, check contrast and color vision. Works offline.">
   <meta name="theme-color" content="#f7f5f1">
-  <link rel="manifest" href="manifest.json?v=37">
+  <link rel="manifest" href="manifest.json?v=39">
   <link rel="icon" type="image/png" href="icons/favicon-64.png?v=37">
   <link rel="apple-touch-icon" href="icons/icon-192.png?v=37">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="ChromaView">
-  <script>document.documentElement.classList.add("js", "booting")</script>
-  <link rel="stylesheet" href="style.css?v=38">
+  <script>
+    document.documentElement.classList.add("js", "booting");
+    if ((!location.hash || location.hash === "#/home") && performance.getEntriesByType("navigation")[0]?.type !== "reload") {
+      document.documentElement.classList.add("cold-launch");
+    }
+  </script>
+  <link rel="stylesheet" href="style.css?v=39">
 </head>
 <body>
 
@@ -171,14 +176,14 @@
             <span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-phone"/></svg></span>
             <h3>Download the Android APK</h3>
             <p>Download the installer to your Android phone.</p>
-            <a class="btn primary" href="https://github.com/bj-exe/chromaview/releases/download/v1.0/ChromaView.apk"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Download APK</a>
+            <a class="btn primary" href="https://github.com/bj-exe/chromaview/releases/download/v1.0.1/ChromaView.apk"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Download APK</a>
           </article>
           <article class="dl-card">
             <span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-qr"/></svg></span>
             <h3>Scan the QR code</h3>
             <p>Scan with your Android phone’s camera or tap the code to download the APK.</p>
-            <a class="qr" href="https://github.com/bj-exe/chromaview/releases/download/v1.0/ChromaView.apk">
-              <img src="icons/qr.svg?v=34" alt="Download the ChromaView Android APK" width="180" height="180">
+            <a class="qr" href="https://github.com/bj-exe/chromaview/releases/download/v1.0.1/ChromaView.apk">
+              <img src="icons/qr.svg?v=39" alt="Download the ChromaView Android APK" width="180" height="180">
             </a>
           </article>
           <article class="dl-card">
@@ -756,6 +761,6 @@
 <div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
 
 <script src="data/color-names.js?v=14.29.0"></script>
-<script src="app.js?v=38"></script>
+<script src="app.js?v=39"></script>
 </body>
 </html>

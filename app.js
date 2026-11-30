@@ -304,8 +304,18 @@ function showWelcome() {
   const refreshed = performance.getEntriesByType("navigation")[0]?.type === "reload";
   const greeted = hasDismissedWelcome();
   const homeEntry = !location.hash || location.hash === "#/home";
-  if (refreshed || greeted || !homeEntry) { showLoading(); return; }
+  if (refreshed || !homeEntry) { showLoading(); return; }
+  if (!greeted) { welcomeDialog.showModal(); return; }
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+  welcomeIntro.hidden = true;
+  welcomeDialog.removeAttribute("aria-labelledby");
+  welcomeDialog.setAttribute("aria-label", "Opening ChromaView");
   welcomeDialog.showModal();
+  const animations = $(".welcome-shutter", welcomeDialog).getAnimations();
+  Promise.allSettled(animations.map(animation => animation.finished)).then(() => {
+    if (welcomeDialog.open) welcomeDialog.close();
+  });
 }
 
 $("#welcomeStart").addEventListener("click", offerTutorial);
@@ -2527,6 +2537,6 @@ buildNav();
 applyTheme();
 window.addEventListener("hashchange", route);
 route();
-document.documentElement.classList.remove("booting");
+document.documentElement.classList.remove("booting", "cold-launch");
 showWelcome();
 })();

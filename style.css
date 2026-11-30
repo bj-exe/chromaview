@@ -69,6 +69,7 @@ a { color: inherit; }
 .ic.lg { width: 24px; height: 24px; }
 
 /* ---------- Welcome and loading ---------- */
+:root.booting.cold-launch body { background: #1b142b; }
 .app-loading { display: none; position: fixed; z-index: 110; inset: 0 0 auto; height: 5px; pointer-events: none; }
 :root.booting .app-loading, .app-loading.active { display: block; }
 .app-loading::before { content: ""; display: block; height: 100%; background: linear-gradient(90deg, #7657e4, #24a9cc, #54be85, #f8c44f, #fa746e, #d050a7); transform-origin: left; animation: pageLoading .32s ease-out both; }
