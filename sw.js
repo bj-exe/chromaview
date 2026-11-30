@@ -1,30 +1,35 @@
 // ChromaView service worker – everything is local, so the app runs with no connection.
-// Bump CACHE when you change any file so phones pick up the new version.
-const CACHE = "chromaview-v23";
-const CORE = ["./", "index.html", "style.css", "app.js", "manifest.json", "fonts/TitanOne-Regular.ttf",
-  "icons/logo.png", "icons/logo-128.png", "icons/favicon-64.png", "icons/qr.svg",
-  "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png"];
+// Bump CACHE for each release and keep versioned script URLs in sync with index.html.
+const CACHE = "chromaview-v31";
+const INDEX = new URL("index.html", self.registration.scope).href;
+const CORE = ["index.html", "style.css?v=31", "app.js?v=31", "manifest.json", "fonts/TitanOne-Regular.ttf",
+  "icons/logo.png", "icons/logo-128.png", "icons/favicon-64.png", "icons/qr.svg?v=30",
+  "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png",
+  "data/color-names.js?v=14.29.0", "data/color-names-LICENSE.txt"]
+  .map(path => new URL(path, self.registration.scope).href);
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
+  // Fetch the whole release afresh before allowing it to take over.
+  e.waitUntil(caches.open(CACHE)
+    .then(cache => cache.addAll(CORE.map(url => new Request(url, { cache: "reload" }))))
+    .then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(key => key.startsWith("chromaview-") && key !== CACHE)
+        .map(key => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
 self.addEventListener("fetch", (e) => {
   const req = e.request;
-  if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
-  e.respondWith(
-    caches.match(req, { ignoreSearch: true }).then((hit) => {
-      const net = fetch(req).then((res) => {
-        if (res && res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
-        return res;
-      }).catch(() => hit || (req.mode === "navigate" ? caches.match("index.html") : undefined));
-      return hit || net;   // instant from cache; refreshes in the background
-    })
-  );
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  const isAppNavigation = req.mode === "navigate"
+    && url.origin === self.location.origin
+    && (url.pathname === new URL(self.registration.scope).pathname || url.pathname === new URL(INDEX).pathname);
+  const key = isAppNavigation ? INDEX : req.url;
+  if (!CORE.includes(key)) return;
+  e.respondWith(caches.open(CACHE).then(cache => cache.match(key)).then(hit => hit ?? fetch(req)));
 });

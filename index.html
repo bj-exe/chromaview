@@ -13,8 +13,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="ChromaView">
-  <script>document.documentElement.classList.add("js")</script>
-  <link rel="stylesheet" href="style.css">
+  <script>document.documentElement.classList.add("js", "booting")</script>
+  <link rel="stylesheet" href="style.css?v=31">
 </head>
 <body>
 
@@ -58,6 +58,29 @@
     <symbol id="i-github" viewBox="0 0 24 24"><path d="M9 19c-4 1.3-4-2-6-2.5M15 21v-3.2a3 3 0 0 0-.8-2.3c2.7-.3 5.5-1.3 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.3 4.3 0 0 0-.1-3.2s-1-.3-3.4 1.3a11.600 11.600 0 0 0-6 0C6.500 2.800 5.500 3.100 5.500 3.100a4.300 4.300 0 0 0-.1 3.200A4.600 4.600 0 0 0 4.100 9.500c0 4.600 2.800 5.700 5.500 6A3 3 0 0 0 8.800 17.800V21"/></symbol>
   </defs>
 </svg>
+
+<div class="app-loading" id="appLoading" role="status"><span class="sr">Loading ChromaView</span></div>
+<dialog class="welcome" id="welcomeDlg" aria-labelledby="welcomeTitle">
+  <div class="welcome-art" aria-hidden="true"><div class="welcome-shutter"></div></div>
+  <div class="welcome-stage">
+    <section class="welcome-intro" id="welcomeIntro">
+      <img class="welcome-logo" src="icons/logo-128.png" alt="" width="104" height="104" fetchpriority="high">
+      <h1 id="welcomeTitle">Welcome to <span>ChromaView</span></h1>
+      <p>Color Palette Studio</p>
+      <button class="welcome-primary" type="button" id="welcomeStart" autofocus>Tap the screen to start <span aria-hidden="true">→</span></button>
+    </section>
+    <section class="welcome-tour" id="welcomeTutorial" aria-labelledby="welcomeTutorialTitle" hidden>
+      <p class="welcome-progress" id="welcomeStep" hidden></p>
+      <h2 id="welcomeTutorialTitle" tabindex="-1">Take a quick tour?</h2>
+      <p id="welcomeTutorialText">Learn how to pick colors, build a palette, and preview it on your work.</p>
+      <div class="welcome-actions">
+        <button class="welcome-secondary" type="button" id="welcomeBack" hidden>Back</button>
+        <button class="welcome-primary" type="button" id="welcomeNext">Start tutorial</button>
+        <button class="welcome-secondary" type="button" id="welcomeSkip">Skip tutorial</button>
+      </div>
+    </section>
+  </div>
+</dialog>
 
 <a class="skip" href="#main">Skip to content</a>
 
@@ -116,14 +139,17 @@
 
       <section class="section reveal" id="features" aria-labelledby="h-features">
         <p class="eyebrow">Features</p>
-        <h2 class="sec-title" id="h-features">Everything you need, nothing you don’t.</h2>
+        <h2 class="sec-title" id="h-features">What you can do in ChromaView.</h2>
         <div class="features stagger">
-          <article class="feature"><span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-pick"/></svg></span><h3>Wheel &amp; image picker</h3><p>Drag on the color wheel, type a HEX, RGB or HSL value, or tap any pixel in a photo to borrow its color.</p></article>
-          <article class="feature"><span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-palette"/></svg></span><h3>Smart palettes</h3><p>Generate balanced palettes around your base color. Lock the colors you love and shuffle the rest.</p></article>
-          <article class="feature"><span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-layers"/></svg></span><h3>Shades &amp; tints</h3><p>See lighter and darker versions of any color, with full codes and one-tap copy.</p></article>
-          <article class="feature"><span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-contrast"/></svg></span><h3>Contrast checker</h3><p>Test every color pair against the WCAG AA and AAA guidelines so your text is always readable.</p></article>
-          <article class="feature"><span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-eye"/></svg></span><h3>Color vision preview</h3><p>See how a palette looks with protanopia, deuteranopia, tritanopia and achromatopsia.</p></article>
-          <article class="feature"><span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-bookmark"/></svg></span><h3>Save, export &amp; undo</h3><p>Keep favorite palettes on your device, export them as JSON, and undo any change with a tap.</p></article>
+          <article class="feature"><span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-pick"/></svg></span><h3>Color wheel &amp; photo picker</h3><p>Pick a color on the wheel, enter HEX, RGB or HSL, or sample a pixel and extract a palette from a photo.</p></article>
+          <article class="feature"><span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-palette"/></svg></span><h3>Palette builder &amp; harmonies</h3><p>Build swatch by swatch or generate a monochromatic, analogous, complementary, or triadic palette. Lock favorites while you shuffle.</p></article>
+          <article class="feature"><span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-layers"/></svg></span><h3>Color names, shades &amp; tints</h3><p>See color names from the Short Names list, explore lighter and darker variants, and copy the codes you need.</p></article>
+          <article class="feature"><span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-image"/></svg></span><h3>Painting preview</h3><p>Assign palette colors to a sample landscape or recolor your own reference. Compare with the original or inspect its values in grayscale.</p></article>
+          <article class="feature"><span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-sun"/></svg></span><h3>Personal color draping</h3><p>Upload and crop a selfie or take a photo with the camera guide. Compare drapes and get a suggested seasonal palette from your choices.</p></article>
+          <article class="feature"><span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-layers"/></svg></span><h3>Fabric recoloring</h3><p>Try two colors on the same fabric photo side by side while keeping its texture, shadows, and highlights visible.</p></article>
+          <article class="feature"><span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-contrast"/></svg></span><h3>Contrast &amp; layout preview</h3><p>Check text and background pairs against WCAG AA and AAA, preview a layout, and find a color that improves contrast.</p></article>
+          <article class="feature"><span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-eye"/></svg></span><h3>Color vision preview</h3><p>Simulate how your palette might look with protanopia, deuteranopia, tritanopia, or achromatopsia.</p></article>
+          <article class="feature"><span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-bookmark"/></svg></span><h3>Save, share &amp; revisit</h3><p>Save palettes on your device, share a palette link, import or export JSON, and revisit earlier edits with palette history.</p></article>
         </div>
       </section>
 
@@ -141,14 +167,16 @@
           <article class="dl-card">
             <span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-phone"/></svg></span>
             <h3>Download the Android APK</h3>
-            <p>The quickest way to get the app on an Android phone.</p>
-            <a class="btn primary" href="https://github.com/bj-exe/chromaview/releases/latest" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Download APK</a>
+            <p>The Android APK is available in the v1.0 pre-release on GitHub.</p>
+            <a class="btn primary" href="https://github.com/bj-exe/chromaview/releases/tag/v1.0" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Open APK release</a>
           </article>
           <article class="dl-card">
             <span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-qr"/></svg></span>
             <h3>Scan the QR code</h3>
-            <p>Point your phone’s camera at the code to open the download page.</p>
-            <img class="qr" src="icons/qr.svg" alt="QR code that opens the ChromaView download page" width="140" height="140">
+            <p>Scan with your phone’s camera or tap the code to open the Android release.</p>
+            <a class="qr" href="https://github.com/bj-exe/chromaview/releases/tag/v1.0" target="_blank" rel="noopener">
+              <img src="icons/qr.svg?v=30" alt="Open the ChromaView Android release" width="164" height="164">
+            </a>
           </article>
           <article class="dl-card">
             <span class="f-ic"><svg class="ic lg" aria-hidden="true"><use href="#i-terminal"/></svg></span>
@@ -164,7 +192,7 @@
           <div>
             <h3 class="setup-title">Set up on Android in 3 steps</h3>
             <ol class="steps">
-              <li><b>Download</b> the APK on your phone using the button or QR code above.</li>
+              <li><b>Download</b> <code>ChromaView.zip</code> from the release page, then extract <code>ChromaView.apk</code>.</li>
               <li><b>Allow the install</b> if Android asks. Open Settings, then Install unknown apps, and allow your browser.</li>
               <li><b>Open ChromaView.</b> Everything is stored on your phone, so it works with no connection.</li>
             </ol>
@@ -186,6 +214,7 @@
           <a href="#/pick">Open ChromaView</a>
           <button type="button" class="linklike" data-scroll="features">Features</button>
           <button type="button" class="linklike" data-scroll="download">App download</button>
+          <button type="button" class="linklike" id="replayTutorial" aria-haspopup="dialog">Tutorial</button>
         </nav>
         <nav class="foot-col" aria-label="Project">
           <h4>Project</h4>
@@ -354,6 +383,7 @@
           <button class="btn" type="button" id="addColor"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Add color</button>
           <button class="btn" type="button" id="copyAll"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg>Copy HEX codes</button>
           <button class="btn" type="button" id="savePal"><svg class="ic" aria-hidden="true"><use href="#i-save"/></svg><span id="saveLbl">Save palette</span></button>
+          <button class="btn" type="button" id="paintingBtn" aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg>Painting preview</button>
           <button class="btn" type="button" id="visionBtn"><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg>Color vision</button>
           <span class="tool-sep" aria-hidden="true"></span>
           <button class="icon-btn" type="button" id="undoBtn" aria-label="Undo" title="Undo (Ctrl/⌘ + Z)"><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg></button>
@@ -418,6 +448,8 @@
           <div>
             <input type="file" id="comparisonFile" accept="image/*" hidden>
             <button class="btn" type="button" id="comparisonUpload">Upload a selfie</button>
+            <button class="btn" type="button" id="comparisonCamera">Take a photo</button>
+            <button class="btn" type="button" id="comparisonCrop" hidden>Adjust crop</button>
             <button class="btn ghost" type="button" id="comparisonRemove" hidden>Remove photo</button>
           </div>
           <p class="muted tiny" id="comparisonInstructions"></p>
@@ -431,15 +463,15 @@
             <p class="muted tiny" id="drapeHint">Move the top of the drape just below your chin.</p>
           </div>
           <div class="comparison-settings" id="fabricSettings" hidden>
-            <label class="comparison-field">Accent colors from <select id="fabricSource"></select></label>
+            <label class="comparison-field">Fabric colors from <select id="fabricSource"></select></label>
             <div class="comparison-grid fabric-colors">
               <div class="fabric-color">
-                <label for="fabricLeft">Left accent</label>
+                <label for="fabricLeft">Left color</label>
                 <div><input type="color" id="fabricLeft" value="#b55c3b"><span class="mono" id="fabricLeftHex">#B55C3B</span></div>
                 <select id="fabricLeftSwatch" aria-label="Left palette swatch" hidden></select>
               </div>
               <div class="fabric-color">
-                <label for="fabricRight">Right accent</label>
+                <label for="fabricRight">Right color</label>
                 <div><input type="color" id="fabricRight" value="#702b49"><span class="mono" id="fabricRightHex">#702B49</span></div>
                 <select id="fabricRightSwatch" aria-label="Right palette swatch" hidden></select>
               </div>
@@ -448,12 +480,20 @@
           <p class="muted tiny" id="drapeRound" aria-live="polite"></p>
           <div class="comparison-grid" id="comparisonPreviews">
             <figure class="comparison-option">
-              <div class="comparison-frame"><img alt="Left reference photo"><span class="comparison-drape" aria-hidden="true"></span></div>
-              <figcaption></figcaption>
+              <div class="comparison-frame">
+                <img alt="Selfie for the left drape">
+                <canvas width="1" height="1" role="img" aria-label="Left fabric preview" aria-describedby="comparisonLeftCaption" hidden></canvas>
+                <span class="comparison-drape" aria-hidden="true"></span>
+              </div>
+              <figcaption id="comparisonLeftCaption"></figcaption>
             </figure>
             <figure class="comparison-option">
-              <div class="comparison-frame"><img alt="Right reference photo"><span class="comparison-drape" aria-hidden="true"></span></div>
-              <figcaption></figcaption>
+              <div class="comparison-frame">
+                <img alt="Selfie for the right drape">
+                <canvas width="1" height="1" role="img" aria-label="Right fabric preview" aria-describedby="comparisonRightCaption" hidden></canvas>
+                <span class="comparison-drape" aria-hidden="true"></span>
+              </div>
+              <figcaption id="comparisonRightCaption"></figcaption>
             </figure>
           </div>
           <div class="comparison-actions" id="drapeActions">
@@ -463,7 +503,7 @@
             <button class="btn ghost" type="button" id="drapePrevious">Previous</button>
           </div>
           <div class="comparison-actions" id="fabricActions" hidden>
-            <button class="btn primary" type="button" id="saveFabricPair">Save accent palette</button>
+            <button class="btn primary" type="button" id="saveFabricPair">Save fabric palette</button>
           </div>
           <section class="comparison-results" id="drapeResults" aria-labelledby="drapeResultTitle" hidden>
             <h2 id="drapeResultTitle" tabindex="-1"></h2>
@@ -549,6 +589,58 @@
 </div>
 
 <!-- Dialogs -->
+<dialog class="sheet small" id="framingDlg" aria-labelledby="framingTitle" aria-describedby="framingHint">
+  <div class="sheet-in">
+    <div class="grab" aria-hidden="true"></div>
+    <button class="icon-btn close" type="button" data-close aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+    <h2 class="serif big" id="framingTitle">Frame your selfie</h2>
+    <p class="muted" id="framingHint">Fit your head inside the oval and keep your shoulders visible below it.</p>
+    <div class="framing-preview">
+      <video id="framingVideo" playsinline muted aria-label="Live camera preview" hidden></video>
+      <canvas id="framingCanvas" width="640" height="800" role="img" aria-label="Selfie crop preview"></canvas>
+      <span class="framing-guide" aria-hidden="true"></span>
+    </div>
+    <p class="muted" id="framingStatus" role="status" hidden></p>
+    <div class="framing-controls" id="framingControls">
+      <label for="framingZoom">Zoom</label><input type="range" id="framingZoom" min="100" max="400" value="100">
+      <label for="framingX">Horizontal position</label><input type="range" id="framingX" value="50">
+      <label for="framingY">Vertical position</label><input type="range" id="framingY" value="50">
+    </div>
+    <div class="dlg-actions">
+      <button class="btn primary" type="button" id="framingUse">Use photo</button>
+      <button class="btn primary" type="button" id="framingTake" hidden disabled>Capture photo</button>
+      <button class="btn ghost" type="button" data-close>Cancel</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="sheet" id="paintingDlg" aria-labelledby="paintingTitle" aria-describedby="paintingHint">
+  <div class="sheet-in">
+    <div class="grab" aria-hidden="true"></div>
+    <button class="icon-btn close" type="button" data-close aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+    <h2 class="serif big" id="paintingTitle">Painting preview</h2>
+    <p class="muted" id="paintingHint">Try your palette on this landscape or upload an image of your own.</p>
+    <div class="painting-actions">
+      <input type="file" id="paintingFile" accept="image/*" hidden>
+      <button class="btn" type="button" id="paintingUpload">Upload reference</button>
+      <button class="btn ghost" type="button" id="paintingSample" hidden>Use sample</button>
+    </div>
+    <p class="err" id="paintingError" role="alert" hidden></p>
+    <canvas id="paintingCanvas" width="900" height="510" role="img" aria-label="Landscape with a mountain, a lake, and the sun"></canvas>
+    <div class="painting-actions">
+      <label><input type="checkbox" id="paintingGrayscale"> Grayscale</label>
+      <label id="paintingOriginalControl" hidden><input type="checkbox" id="paintingOriginal"> Show original</label>
+    </div>
+    <div class="painting-roles">
+      <label><span>Background</span><select id="paintingBackground"></select></label>
+      <label><span>Main subject</span><select id="paintingSubject"></select></label>
+      <label><span>Shadow</span><select id="paintingShadow"></select></label>
+      <label><span>Focal point</span><select id="paintingAccent"></select></label>
+    </div>
+    <p class="muted tiny" id="paintingSingleColor" hidden>Add another color to your palette to compare light and dark areas.</p>
+  </div>
+</dialog>
+
 <dialog class="sheet" id="visionDlg" aria-labelledby="vTitle">
   <div class="sheet-in">
     <div class="grab" aria-hidden="true"></div>
@@ -647,6 +739,7 @@
 <div class="popover" id="pop" hidden></div>
 <div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
 
-<script src="app.js"></script>
+<script src="data/color-names.js?v=14.29.0"></script>
+<script src="app.js?v=31"></script>
 </body>
 </html>
