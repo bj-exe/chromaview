@@ -276,6 +276,22 @@ const welcomeTutorial = $("#welcomeTutorial");
 const welcomeTutorialTitle = $("#welcomeTutorialTitle");
 const welcomeKey = "chromaview.welcome";
 
+function rememberWelcome() {
+  try { localStorage.setItem(welcomeKey, "1"); } catch { /* storage may be blocked */ }
+  try { sessionStorage.setItem(welcomeKey, "1"); } catch { /* storage may be blocked */ }
+}
+
+function hasDismissedWelcome() {
+  try { if (localStorage.getItem(welcomeKey) === "1") return true; } catch { /* try session storage */ }
+  try {
+    if (sessionStorage.getItem(welcomeKey) === "1") {
+      rememberWelcome();
+      return true;
+    }
+  } catch { /* storage may be blocked */ }
+  return false;
+}
+
 function offerTutorial() {
   welcomeIntro.hidden = true;
   welcomeTutorial.hidden = false;
@@ -287,8 +303,7 @@ function offerTutorial() {
 
 function showWelcome() {
   const refreshed = performance.getEntriesByType("navigation")[0]?.type === "reload";
-  let greeted = false;
-  try { greeted = sessionStorage.getItem(welcomeKey) === "1"; } catch { /* storage may be blocked */ }
+  const greeted = hasDismissedWelcome();
   const homeEntry = !location.hash || location.hash === "#/home";
   if (refreshed || greeted || !homeEntry) { showLoading(); return; }
   welcomeDialog.showModal();
@@ -299,11 +314,9 @@ welcomeDialog.addEventListener("click", e => {
   if (!welcomeIntro.hidden && !e.target.closest("button")) offerTutorial();
 });
 $("#welcomeBegin").addEventListener("click", startGuidedTour);
-$("#welcomeSkip").addEventListener("click", () => welcomeDialog.close());
+$("#welcomeSkip").addEventListener("click", () => { rememberWelcome(); welcomeDialog.close(); });
 $("#replayTutorial").addEventListener("click", startGuidedTour);
-welcomeDialog.addEventListener("close", () => {
-  try { sessionStorage.setItem(welcomeKey, "1"); } catch { /* storage may be blocked */ }
-});
+welcomeDialog.addEventListener("cancel", rememberWelcome);
 
 const guidedTour = $("#guidedTour");
 const guidedCoach = $("#guidedCoach");
@@ -342,6 +355,11 @@ function endGuidedTour(restoreFocus = false) {
   guidedTour.hidden = true;
   document.documentElement.classList.remove("guided-active");
   if (restoreFocus) target?.focus({ preventScroll: true });
+}
+
+function skipGuidedTour() {
+  rememberWelcome();
+  endGuidedTour(true);
 }
 
 function positionGuidedTour() {
@@ -398,13 +416,13 @@ function advanceGuidedTour(action) {
   if (guidedSteps[guidedIndex]?.action !== action) return false;
   guidedIndex++;
   const next = guidedSteps[guidedIndex];
-  if (!next) { endGuidedTour(); return true; }
+  if (!next) { rememberWelcome(); endGuidedTour(); return true; }
   if (next.view === view) renderGuidedTour();
   else { clearGuidedTarget(); guidedTour.hidden = true; }
   return false;
 }
 
-guidedSkip.addEventListener("click", () => endGuidedTour(true));
+guidedSkip.addEventListener("click", skipGuidedTour);
 $(".guided-mask").addEventListener("wheel", e => e.preventDefault(), { passive: false });
 window.addEventListener("scroll", positionGuidedTour, { passive: true });
 window.addEventListener("resize", positionGuidedTour);
@@ -423,7 +441,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape" || e.key === "Tab") {
     e.preventDefault();
     e.stopPropagation();
-    if (e.key === "Escape") endGuidedTour(true);
+    if (e.key === "Escape") skipGuidedTour();
     else if (document.activeElement === guidedTarget) guidedSkip.focus();
     else guidedTarget.focus({ preventScroll: true });
   }

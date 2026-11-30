@@ -7,14 +7,14 @@
   <link rel="preload" href="fonts/TitanOne-Regular.ttf" as="font" type="font/ttf" crossorigin>
   <meta name="description" content="Pick a color, build a palette, check contrast and color vision. Works offline.">
   <meta name="theme-color" content="#f7f5f1">
-  <link rel="manifest" href="manifest.json">
-  <link rel="icon" type="image/png" href="icons/favicon-64.png">
-  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.json?v=37">
+  <link rel="icon" type="image/png" href="icons/favicon-64.png?v=37">
+  <link rel="apple-touch-icon" href="icons/icon-192.png?v=37">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="ChromaView">
   <script>document.documentElement.classList.add("js", "booting")</script>
-  <link rel="stylesheet" href="style.css?v=34">
+  <link rel="stylesheet" href="style.css?v=35">
 </head>
 <body>
 
@@ -64,10 +64,10 @@
   <div class="welcome-art" aria-hidden="true"><div class="welcome-shutter"></div></div>
   <div class="welcome-stage">
     <section class="welcome-intro" id="welcomeIntro">
-      <img class="welcome-logo" src="icons/logo-128.png" alt="" width="104" height="104" fetchpriority="high">
-      <h1 id="welcomeTitle">Welcome to <span>ChromaView</span></h1>
+      <img class="welcome-logo" src="icons/logo-clean.png?v=36" alt="" width="104" height="104" fetchpriority="high">
+      <h1 id="welcomeTitle" tabindex="-1" autofocus>Welcome to <span>ChromaView</span></h1>
       <p>Color Palette Studio</p>
-      <button class="welcome-primary" type="button" id="welcomeStart" autofocus>Tap the screen to start <span aria-hidden="true">→</span></button>
+      <button class="welcome-primary" type="button" id="welcomeStart">Tap the screen to start <span aria-hidden="true">→</span></button>
     </section>
     <section class="welcome-tour" id="welcomeTutorial" aria-labelledby="welcomeTutorialTitle" hidden>
       <h2 id="welcomeTutorialTitle" tabindex="-1">Take a quick tour?</h2>
@@ -88,7 +88,7 @@
   <header class="pillwrap">
     <nav class="pillbar" aria-label="Main">
       <a class="brand" href="#/home" aria-label="ChromaView home">
-        <img class="logo" src="icons/logo-128.png" alt="" width="36" height="36">
+        <img class="logo" src="icons/logo-clean.png?v=36" alt="" width="36" height="36">
         <span class="wm">ChromaView</span>
       </a>
       <div class="pill-links" id="nav"></div>
@@ -209,7 +209,7 @@
 
       <footer class="site-footer reveal">
         <div class="foot-brand">
-          <a class="brand" href="#/home"><img class="logo" src="icons/logo-128.png" alt="" width="36" height="36"><span class="wm">ChromaView</span></a>
+          <a class="brand" href="#/home"><img class="logo" src="icons/logo-clean.png?v=36" alt="" width="36" height="36"><span class="wm">ChromaView</span></a>
           <p class="muted">Color tools that work anywhere, even offline.</p>
         </div>
         <nav class="foot-col" aria-label="Product">
@@ -756,6 +756,6 @@
 <div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
 
 <script src="data/color-names.js?v=14.29.0"></script>
-<script src="app.js?v=34"></script>
+<script src="app.js?v=35"></script>
 </body>
 </html>
