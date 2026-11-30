@@ -273,7 +273,6 @@ function showLoading() {
 const welcomeDialog = $("#welcomeDlg");
 const welcomeIntro = $("#welcomeIntro");
 const welcomeTutorial = $("#welcomeTutorial");
-const welcomeTutorialTitle = $("#welcomeTutorialTitle");
 const welcomeKey = "chromaview.welcome";
 
 function rememberWelcome() {
@@ -298,7 +297,7 @@ function offerTutorial() {
   welcomeDialog.setAttribute("aria-labelledby", "welcomeTutorialTitle");
   welcomeDialog.setAttribute("aria-describedby", "welcomeTutorialText");
   welcomeDialog.scrollTop = 0;
-  welcomeTutorialTitle.focus({ preventScroll: true });
+  welcomeTutorial.focus({ preventScroll: true });
 }
 
 function showWelcome() {
@@ -2467,7 +2466,34 @@ $("#themeCycle").addEventListener("click", (e) => {
 matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyTheme);
 
 if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
-  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  const serviceWorker = navigator.serviceWorker;
+  let controller = serviceWorker.controller;
+  let updateReady = false;
+
+  const showUpdate = () => {
+    if (!updateReady || document.visibilityState !== "visible") return;
+    updateReady = false;
+    if (view === "home" && window.scrollY === 0 && !$("dialog[open]")) {
+      location.reload();
+      return;
+    }
+    toast("ChromaView update ready", { action: "Reload", onAction: () => location.reload() });
+  };
+
+  serviceWorker.addEventListener("controllerchange", () => {
+    const next = serviceWorker.controller;
+    if (controller && next && controller !== next) updateReady = true;
+    controller = next;
+    showUpdate();
+  });
+  const registration = serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => null);
+  const checkForUpdate = () => {
+    if (document.visibilityState !== "visible") return;
+    showUpdate();
+    registration.then(worker => worker?.update()).catch(() => {});
+  };
+  document.addEventListener("visibilitychange", checkForUpdate);
+  window.addEventListener("pageshow", event => { if (event.persisted) checkForUpdate(); });
 }
 
 /* Install-on-this-device button (shown only when the browser offers it) */

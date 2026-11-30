@@ -96,7 +96,7 @@ dialog.welcome { position: fixed; inset: 0; width: 100%; height: 100%; height: 1
 .welcome[open] .welcome-intro h1, .welcome[open] .welcome-intro p, .welcome[open] .welcome-intro button { animation: fadeUp .55s .30s var(--ease) backwards; }
 .welcome button { min-height: 48px; border: 1px solid transparent; border-radius: 999px; padding: 10px 16px; line-height: 1.25; }
 .welcome button:focus-visible { outline-color: #ffda81; }
-.welcome-intro h1:focus, .welcome-tour h2:focus { outline: none; }
+.welcome-intro h1:focus, .welcome-tour:focus { outline: none; }
 .welcome-primary { background: #fff5e8; color: #261937; }
 .welcome-primary:hover { background: #ffdfad; }
 .welcome .welcome-secondary { background: #fff1; color: #fff9f0; border-color: #fff6; }

@@ -1,8 +1,8 @@
 // ChromaView service worker – everything is local, so the app runs with no connection.
 // Bump CACHE for each release and keep versioned script URLs in sync with index.html.
-const CACHE = "chromaview-v37";
+const CACHE = "chromaview-v38";
 const INDEX = new URL("index.html", self.registration.scope).href;
-const CORE = ["index.html", "style.css?v=35", "app.js?v=35", "manifest.json", "manifest.json?v=37", "fonts/TitanOne-Regular.ttf",
+const CORE = ["index.html", "style.css?v=38", "app.js?v=38", "manifest.json", "manifest.json?v=37", "fonts/TitanOne-Regular.ttf",
   "icons/logo.png", "icons/logo-clean.png?v=36", "icons/favicon-64.png?v=37", "icons/qr.svg?v=34",
   "icons/icon-192.png?v=37", "icons/icon-512.png?v=37", "icons/icon-maskable-512.png?v=37",
   "data/color-names.js?v=14.29.0", "data/color-names-LICENSE.txt"]
